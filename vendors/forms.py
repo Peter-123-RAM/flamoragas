@@ -13,6 +13,21 @@ User = get_user_model()
 
 
 # ==========================================================
+# SHARED FORM STYLING
+# ==========================================================
+
+TEXT_INPUT_ATTRS = {
+    'class': 'form-control',
+    'autocomplete': 'off',
+}
+
+PASSWORD_INPUT_ATTRS = {
+    'class': 'form-control',
+    'autocomplete': 'new-password',
+}
+
+
+# ==========================================================
 # VENDOR BUSINESS REGISTRATION FORM
 # ==========================================================
 
@@ -50,13 +65,13 @@ class VendorRegistrationForm(forms.ModelForm):
             # BUSINESS INFORMATION
 
             'business_name': forms.TextInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'Enter your business name',
                 'autocomplete': 'organization',
             }),
 
             'business_registration_number': forms.TextInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'Business registration number (optional)',
             }),
 
@@ -67,65 +82,65 @@ class VendorRegistrationForm(forms.ModelForm):
             }),
 
             'phone_number': forms.TextInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'e.g. 0712345678',
                 'autocomplete': 'tel',
             }),
 
             'email': forms.EmailInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'Business email address',
                 'autocomplete': 'email',
             }),
 
             'website': forms.URLInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'https://www.example.com',
             }),
 
             # BUSINESS LOCATION
 
             'address': forms.TextInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'Enter your physical business address',
             }),
 
             'landmark': forms.TextInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'e.g. Near Kisii Teaching and Referral Hospital',
             }),
 
             'town': forms.TextInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'e.g. Kisii',
             }),
 
             'county': forms.TextInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'e.g. Kisii County',
             }),
 
             'latitude': forms.NumberInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'e.g. -0.6817',
                 'step': 'any',
             }),
 
             'longitude': forms.NumberInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'e.g. 34.7667',
                 'step': 'any',
             }),
 
             'google_maps_url': forms.URLInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'Paste your Google Maps sharing link',
             }),
 
             # BUSINESS OPERATIONS
 
             'business_hours': forms.TextInput(attrs={
-                'class': 'form-control',
+                **TEXT_INPUT_ATTRS,
                 'placeholder': 'e.g. Monday-Saturday, 8:00 AM - 6:00 PM',
             }),
 
@@ -326,54 +341,88 @@ class VendorRegistrationForm(forms.ModelForm):
 
 class VendorAccountForm(UserCreationForm):
 
+    # ------------------------------------------------------
+    # FIRST NAME
+    # ------------------------------------------------------
+
     first_name = forms.CharField(
+        label='First Name',
         max_length=150,
         required=True,
         widget=forms.TextInput(attrs={
             'class': 'form-control',
             'placeholder': 'Enter your first name',
             'autocomplete': 'given-name',
+            'required': 'required',
         })
     )
 
+    # ------------------------------------------------------
+    # LAST NAME
+    # ------------------------------------------------------
+
     last_name = forms.CharField(
+        label='Last Name',
         max_length=150,
         required=True,
         widget=forms.TextInput(attrs={
             'class': 'form-control',
             'placeholder': 'Enter your last name',
             'autocomplete': 'family-name',
+            'required': 'required',
         })
     )
 
+    # ------------------------------------------------------
+    # ACCOUNT EMAIL
+    # ------------------------------------------------------
+
     email = forms.EmailField(
+        label='Account Email Address',
         required=True,
         widget=forms.EmailInput(attrs={
             'class': 'form-control',
             'placeholder': 'Enter your account email',
             'autocomplete': 'email',
+            'required': 'required',
         })
     )
+
+    # ------------------------------------------------------
+    # PASSWORD
+    # ------------------------------------------------------
 
     password1 = forms.CharField(
         label='Create Password',
         strip=False,
+        required=True,
         widget=forms.PasswordInput(attrs={
             'class': 'form-control',
             'placeholder': 'Create a strong password',
             'autocomplete': 'new-password',
+            'required': 'required',
         })
     )
+
+    # ------------------------------------------------------
+    # CONFIRM PASSWORD
+    # ------------------------------------------------------
 
     password2 = forms.CharField(
         label='Confirm Password',
         strip=False,
+        required=True,
         widget=forms.PasswordInput(attrs={
             'class': 'form-control',
             'placeholder': 'Confirm your password',
             'autocomplete': 'new-password',
+            'required': 'required',
         })
     )
+
+    # ------------------------------------------------------
+    # FORM CONFIGURATION
+    # ------------------------------------------------------
 
     class Meta:
         model = User
@@ -385,6 +434,50 @@ class VendorAccountForm(UserCreationForm):
             'password1',
             'password2',
         ]
+
+        field_order = [
+            'first_name',
+            'last_name',
+            'email',
+            'password1',
+            'password2',
+        ]
+
+    # ------------------------------------------------------
+    # INITIALIZE FORM
+    # ------------------------------------------------------
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Explicitly ensure all account fields have visible,
+        # consistently styled input widgets.
+
+        for field_name in (
+            'first_name',
+            'last_name',
+            'email',
+            'password1',
+            'password2',
+        ):
+            field = self.fields[field_name]
+
+            field.widget.attrs.update({
+                'class': 'form-control',
+                'style': (
+                    'display:block;'
+                    'width:100%;'
+                    'min-height:46px;'
+                    'padding:12px 14px;'
+                    'background-color:#ffffff;'
+                    'color:#26352c;'
+                    'border:1px solid #cbd5d0;'
+                    'border-radius:8px;'
+                    'box-sizing:border-box;'
+                    'visibility:visible;'
+                    'opacity:1;'
+                ),
+            })
 
     # ------------------------------------------------------
     # EMAIL VALIDATION
@@ -405,17 +498,22 @@ class VendorAccountForm(UserCreationForm):
     # ------------------------------------------------------
 
     def save(self, commit=True):
+
+        # Use Django's built-in UserCreationForm password
+        # validation and secure password hashing.
+
         user = super().save(commit=False)
 
         user.first_name = self.cleaned_data['first_name'].strip()
         user.last_name = self.cleaned_data['last_name'].strip()
         user.email = self.cleaned_data['email'].lower()
 
-        # The account is created as a vendor.
+        # Assign the vendor role.
+
         user.role = User.Role.VENDOR
 
-        # Vendors must wait for administrator approval.
-        # They must not be able to log in before approval.
+        # Require administrator approval before login.
+
         user.is_active = False
 
         if commit:

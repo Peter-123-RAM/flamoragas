@@ -1,0 +1,802 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Order Details | GASLINK KISII{% endblock %}
+
+{% block extra_css %}
+<style>
+    .order-page {
+        max-width: 1100px;
+        margin: 35px auto;
+        padding: 0 18px 45px;
+        color: #24352b;
+    }
+
+    .order-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-bottom: 25px;
+    }
+
+    .order-header h2 {
+        margin: 0 0 7px;
+        color: #075c35;
+        font-size: 27px;
+        font-weight: 750;
+    }
+
+    .order-header p {
+        margin: 0;
+        color: #64748b;
+        font-size: 14px;
+    }
+
+    .back-btn,
+    .tracking-btn,
+    .map-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 11px 18px;
+        border-radius: 8px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: .2s;
+    }
+
+    .back-btn {
+        background: #087443;
+        color: white;
+    }
+
+    .back-btn:hover {
+        background: #065c35;
+        color: white;
+    }
+
+    .order-card {
+        background: white;
+        border: 1px solid #e2e8e5;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.035);
+    }
+
+    .section-title {
+        font-size: 18px;
+        color: #075c35;
+        font-weight: 700;
+        margin: 0 0 20px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #e8eeea;
+    }
+
+    .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+    }
+
+    .detail-label {
+        display: block;
+        color: #64748b;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        margin-bottom: 6px;
+    }
+
+    .detail-value {
+        color: #1e293b;
+        font-size: 14px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .status {
+        display: inline-block;
+        padding: 6px 11px;
+        border-radius: 30px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .status-pending {
+        background: #fff7db;
+        color: #946200;
+    }
+
+    .status-confirmed,
+    .status-processing,
+    .status-ready,
+    .status-assigned,
+    .status-picked-up,
+    .status-in-transit {
+        background: #e0f2fe;
+        color: #075985;
+    }
+
+    .status-completed,
+    .status-paid,
+    .status-delivered {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .status-cancelled,
+    .status-failed {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .status-unpaid {
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .status-refunded {
+        background: #f3e8ff;
+        color: #6b21a8;
+    }
+
+    /* DELIVERY TRACKING */
+
+    .delivery-card {
+        background: #f7faf8;
+        border: 1px solid #e2eee5;
+        border-radius: 10px;
+        padding: 18px;
+        margin-bottom: 18px;
+    }
+
+    .delivery-card:last-child {
+        margin-bottom: 0;
+    }
+
+    .delivery-card h4 {
+        color: #075c35;
+        margin: 0 0 14px;
+        font-size: 15px;
+    }
+
+    .tracking-number {
+        font-size: 13px;
+        font-weight: 700;
+        color: #087443;
+        overflow-wrap: anywhere;
+    }
+
+    .delivery-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 18px;
+    }
+
+    .tracking-btn {
+        background: #087443;
+        color: white;
+    }
+
+    .tracking-btn:hover {
+        background: #055c35;
+        color: white;
+    }
+
+    .map-btn {
+        background: #e0f2fe;
+        color: #075985;
+    }
+
+    .map-btn:hover {
+        background: #bae6fd;
+        color: #075985;
+    }
+
+    .delivery-message {
+        background: #fff7db;
+        border: 1px solid #f4e3a3;
+        border-radius: 8px;
+        padding: 13px;
+        color: #805b00;
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    .delivery-message.success {
+        background: #f0f8f3;
+        border-color: #d7ecdf;
+        color: #087443;
+    }
+
+    .table-wrapper {
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .order-table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 600px;
+    }
+
+    .order-table th {
+        background: #f0f7f3;
+        color: #075c35;
+        padding: 13px;
+        text-align: left;
+        font-size: 13px;
+    }
+
+    .order-table td {
+        padding: 15px 13px;
+        border-bottom: 1px solid #edf1ee;
+        font-size: 14px;
+        color: #334155;
+    }
+
+    .order-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    .amount {
+        font-weight: 650;
+        white-space: nowrap;
+    }
+
+    .totals {
+        max-width: 400px;
+        margin-left: auto;
+        margin-top: 22px;
+    }
+
+    .total-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 15px;
+        padding: 9px 0;
+        color: #475569;
+        font-size: 14px;
+    }
+
+    .grand-total {
+        border-top: 1px solid #dce5df;
+        margin-top: 8px;
+        padding-top: 16px;
+        font-size: 18px;
+        font-weight: 750;
+        color: #075c35;
+    }
+
+    .notes {
+        background: #f6faf7;
+        border-left: 4px solid #087443;
+        border-radius: 6px;
+        padding: 15px;
+        color: #475569;
+        font-size: 14px;
+        line-height: 1.6;
+        white-space: pre-line;
+    }
+
+    .empty-items {
+        text-align: center;
+        padding: 25px;
+        color: #64748b;
+    }
+
+    @media (max-width: 600px) {
+        .order-page {
+            margin-top: 20px;
+            padding: 0 12px 30px;
+        }
+
+        .order-card {
+            padding: 17px;
+        }
+
+        .summary-grid {
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        .order-header h2 {
+            font-size: 22px;
+        }
+
+        .back-btn,
+        .tracking-btn,
+        .map-btn {
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .delivery-actions {
+            flex-direction: column;
+        }
+    }
+</style>
+{% endblock %}
+
+
+{% block content %}
+
+<div class="order-page">
+
+    <!-- PAGE HEADER -->
+
+    <div class="order-header">
+
+        <div>
+            <h2>Order Details</h2>
+
+            <p>
+                View your GASLINK KISII order information and progress.
+            </p>
+        </div>
+
+        {% if vendor_view %}
+
+            <a href="{% url 'orders:vendor_order_list' %}" class="back-btn">
+                Back to Orders
+            </a>
+
+        {% else %}
+
+            <a href="{% url 'orders:order_list' %}" class="back-btn">
+                Back to My Orders
+            </a>
+
+        {% endif %}
+
+    </div>
+
+
+    <!-- ORDER SUMMARY -->
+
+    <div class="order-card">
+
+        <h3 class="section-title">Order Information</h3>
+
+        <div class="summary-grid">
+
+            <div>
+                <span class="detail-label">Order Number</span>
+                <span class="detail-value">{{ order.order_number }}</span>
+            </div>
+
+            <div>
+                <span class="detail-label">Date Ordered</span>
+
+                <span class="detail-value">
+                    {{ order.created_at|date:"d M Y, h:i A" }}
+                </span>
+            </div>
+
+            <div>
+                <span class="detail-label">Vendor</span>
+                <span class="detail-value">{{ order.vendor }}</span>
+            </div>
+
+            {% if vendor_view %}
+
+                <div>
+                    <span class="detail-label">Customer</span>
+
+                    <span class="detail-value">
+                        {{ order.customer.get_full_name|default:order.customer.username }}
+                    </span>
+                </div>
+
+            {% endif %}
+
+            <div>
+                <span class="detail-label">Order Status</span>
+
+                <span class="status
+                    {% if order.status == 'COMPLETED' %}status-completed
+                    {% elif order.status == 'CANCELLED' %}status-cancelled
+                    {% elif order.status == 'PENDING' %}status-pending
+                    {% elif order.status == 'READY' %}status-ready
+                    {% elif order.status == 'CONFIRMED' %}status-confirmed
+                    {% else %}status-processing{% endif %}">
+
+                    {{ order.get_status_display }}
+
+                </span>
+            </div>
+
+            <div>
+                <span class="detail-label">Payment Status</span>
+
+                <span class="status
+                    {% if order.payment_status == 'PAID' %}status-paid
+                    {% elif order.payment_status == 'FAILED' %}status-failed
+                    {% elif order.payment_status == 'REFUNDED' %}status-refunded
+                    {% elif order.payment_status == 'PENDING' %}status-pending
+                    {% else %}status-unpaid{% endif %}">
+
+                    {{ order.get_payment_status_display }}
+
+                </span>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- DELIVERY INFORMATION -->
+
+    <div class="order-card">
+
+        <h3 class="section-title">Delivery Information</h3>
+
+        <div class="summary-grid">
+
+            <div>
+                <span class="detail-label">Recipient Name</span>
+                <span class="detail-value">{{ order.recipient_name }}</span>
+            </div>
+
+            <div>
+                <span class="detail-label">Delivery Phone</span>
+                <span class="detail-value">{{ order.delivery_phone }}</span>
+            </div>
+
+            <div>
+                <span class="detail-label">Delivery Town</span>
+                <span class="detail-value">{{ order.delivery_town }}</span>
+            </div>
+
+            <div>
+                <span class="detail-label">Delivery Address</span>
+                <span class="detail-value">{{ order.delivery_address }}</span>
+            </div>
+
+            <div>
+                <span class="detail-label">Delivery Method</span>
+
+                <span class="detail-value">
+                    {{ order.get_delivery_method_display }}
+                </span>
+            </div>
+
+        </div>
+
+        {% if order.delivery_notes %}
+
+            <div style="margin-top:22px;">
+
+                <span class="detail-label">
+                    Additional Delivery Instructions
+                </span>
+
+                <div class="notes">
+                    {{ order.delivery_notes }}
+                </div>
+
+            </div>
+
+        {% endif %}
+
+    </div>
+
+
+    <!-- DELIVERY TRACKING -->
+
+    {% if order.delivery %}
+
+        {% with delivery=order.delivery %}
+
+            <div class="order-card">
+
+                <h3 class="section-title">
+                    Delivery Tracking
+                </h3>
+
+                <div class="delivery-card">
+
+                    <h4>Delivery Progress</h4>
+
+                    <div class="summary-grid">
+
+                        <div>
+                            <span class="detail-label">
+                                Tracking Number
+                            </span>
+
+                            <span class="tracking-number">
+                                {{ delivery.tracking_number }}
+                            </span>
+                        </div>
+
+                        <div>
+                            <span class="detail-label">
+                                Delivery Status
+                            </span>
+
+                            <span class="status
+                                {% if delivery.status == 'DELIVERED' %}status-delivered
+                                {% elif delivery.status == 'FAILED' or delivery.status == 'CANCELLED' %}status-failed
+                                {% elif delivery.status == 'PENDING' %}status-pending
+                                {% elif delivery.status == 'ASSIGNED' %}status-assigned
+                                {% elif delivery.status == 'PICKED_UP' %}status-picked-up
+                                {% elif delivery.status == 'IN_TRANSIT' %}status-in-transit
+                                {% else %}status-pending{% endif %}">
+
+                                {{ delivery.get_status_display }}
+
+                            </span>
+                        </div>
+
+                        <div>
+                            <span class="detail-label">
+                                Assigned Rider
+                            </span>
+
+                            <span class="detail-value">
+
+                                {% if delivery.rider %}
+
+                                    {{ delivery.rider.get_full_name|default:delivery.rider.username }}
+
+                                {% else %}
+
+                                    Not yet assigned
+
+                                {% endif %}
+
+                            </span>
+                        </div>
+
+                        {% if delivery.rider %}
+
+                            <div>
+                                <span class="detail-label">
+                                    Rider Contact
+                                </span>
+
+                                <span class="detail-value">
+                                    {{ delivery.rider.phone_number|default:"Contact details unavailable" }}
+                                </span>
+                            </div>
+
+                        {% endif %}
+
+                    </div>
+
+
+                    <div style="margin-top:18px;">
+
+                        {% if delivery.status == 'DELIVERED' %}
+
+                            <div class="delivery-message success">
+                                Your order has been successfully delivered.
+                            </div>
+
+                        {% elif delivery.status == 'FAILED' %}
+
+                            <div class="delivery-message">
+                                Delivery could not be completed.
+                                Please contact the vendor for assistance.
+
+                                {% if delivery.failure_reason %}
+                                    <br>
+                                    Reason: {{ delivery.failure_reason }}
+                                {% endif %}
+                            </div>
+
+                        {% elif delivery.status == 'CANCELLED' %}
+
+                            <div class="delivery-message">
+                                This delivery has been cancelled.
+                            </div>
+
+                        {% elif not order.is_paid %}
+
+                            <div class="delivery-message">
+                                Your order is awaiting payment confirmation.
+                                Delivery processing will proceed according
+                                to the payment and delivery arrangements.
+                            </div>
+
+                        {% elif not delivery.rider and order.delivery_method == 'RIDER' %}
+
+                            <div class="delivery-message">
+                                Your order is awaiting rider assignment.
+                                You will be able to follow its progress
+                                once a rider has been assigned.
+                            </div>
+
+                        {% elif delivery.status == 'PENDING' %}
+
+                            <div class="delivery-message">
+                                Your delivery is awaiting processing.
+                            </div>
+
+                        {% elif delivery.status == 'ASSIGNED' %}
+
+                            <div class="delivery-message success">
+                                A delivery rider has been assigned to your order.
+                            </div>
+
+                        {% elif delivery.status == 'PICKED_UP' %}
+
+                            <div class="delivery-message success">
+                                Your order has been picked up and is being prepared
+                                for delivery.
+                            </div>
+
+                        {% elif delivery.status == 'IN_TRANSIT' %}
+
+                            <div class="delivery-message success">
+                                Your order is currently on its way to your destination.
+                            </div>
+
+                        {% endif %}
+
+                    </div>
+
+
+                    <!-- TRACKING AND NAVIGATION BUTTONS -->
+
+                    <div class="delivery-actions">
+
+                        <a
+                            href="{% url 'deliveries:delivery_tracking' delivery.tracking_number %}"
+                            class="tracking-btn"
+                        >
+                            Track My Delivery
+                        </a>
+
+                        {% if delivery.google_maps_url %}
+
+                            {% if delivery.status != 'DELIVERED' and delivery.status != 'CANCELLED' %}
+
+                                <a
+                                    href="{{ delivery.google_maps_url }}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="map-btn"
+                                >
+                                    View Delivery Location
+                                </a>
+
+                            {% endif %}
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        {% endwith %}
+
+    {% else %}
+
+        <div class="order-card">
+
+            <h3 class="section-title">
+                Delivery Tracking
+            </h3>
+
+            <div class="delivery-message">
+                Delivery tracking information is not yet available
+                for this order.
+            </div>
+
+        </div>
+
+    {% endif %}
+
+
+    <!-- ORDERED PRODUCTS -->
+
+    <div class="order-card">
+
+        <h3 class="section-title">Ordered Products</h3>
+
+        <div class="table-wrapper">
+
+            <table class="order-table">
+
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Unit Price</th>
+                        <th>Quantity</th>
+                        <th>Line Total</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for item in order.items.all %}
+
+                        <tr>
+
+                            <td>
+                                <strong>{{ item.product_name }}</strong>
+                            </td>
+
+                            <td class="amount">
+                                KSh {{ item.unit_price|floatformat:2 }}
+                            </td>
+
+                            <td>{{ item.quantity }}</td>
+
+                            <td class="amount">
+                                KSh {{ item.line_total|floatformat:2 }}
+                            </td>
+
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+                            <td colspan="4" class="empty-items">
+                                No products were found for this order.
+                            </td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+
+        <!-- ORDER TOTALS -->
+
+        <div class="totals">
+
+            <div class="total-row">
+                <span>Subtotal</span>
+
+                <span class="amount">
+                    KSh {{ order.subtotal|floatformat:2 }}
+                </span>
+            </div>
+
+            <div class="total-row">
+                <span>Delivery Fee</span>
+
+                <span class="amount">
+                    KSh {{ order.delivery_fee|floatformat:2 }}
+                </span>
+            </div>
+
+            <div class="total-row grand-total">
+                <span>Total Amount</span>
+
+                <span>
+                    KSh {{ order.total_amount|floatformat:2 }}
+                </span>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- LAST UPDATED -->
+
+    <div style="text-align:right; color:#64748b; font-size:12px; margin-top:15px;">
+
+        Last updated:
+        {{ order.updated_at|date:"d M Y, h:i A" }}
+
+    </div>
+
+</div>
+
+{% endblock %}

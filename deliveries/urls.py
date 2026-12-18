@@ -9,46 +9,74 @@ app_name = 'deliveries'
 
 urlpatterns = [
 
-    # Delivery dashboard
+    # -------------------------------------------------
+    # DELIVERY DASHBOARD
+    # -------------------------------------------------
+
     path(
         'dashboard/',
         views.delivery_dashboard,
         name='dashboard'
     ),
 
-    # Deliveries assigned to the logged-in rider
+    # -------------------------------------------------
+    # RIDER ASSIGNED DELIVERIES
+    # -------------------------------------------------
+
     path(
         'assigned/',
         views.assigned_deliveries,
         name='assigned_deliveries'
     ),
 
-    # Individual delivery details
+    # -------------------------------------------------
+    # CUSTOMER DELIVERY TRACKING
+    # -------------------------------------------------
+
     path(
-        '<int:pk>/',
-        views.delivery_detail,
-        name='delivery_detail'
+        'track/<uuid:tracking_number>/',
+        views.delivery_tracking,
+        name='delivery_tracking'
     ),
 
-    # Assign a rider to a delivery
+    # -------------------------------------------------
+    # ASSIGN RIDER
+    # -------------------------------------------------
+
     path(
         '<int:pk>/assign/',
         views.assign_delivery,
         name='assign_delivery'
     ),
 
-    # Update delivery progress
+    # -------------------------------------------------
+    # UPDATE DELIVERY STATUS
+    # -------------------------------------------------
+
     path(
         '<int:pk>/update-status/',
         views.update_delivery_status,
         name='update_delivery_status'
     ),
 
-    # Customer delivery tracking
+    # -------------------------------------------------
+    # VENDOR CONFIRMS DELIVERY
+    # -------------------------------------------------
+
     path(
-        'track/<uuid:tracking_number>/',
-        views.delivery_tracking,
-        name='delivery_tracking'
+        '<int:pk>/mark-delivered/',
+        views.delivery_detail,
+        name='mark_vendor_delivered'
+    ),
+
+    # -------------------------------------------------
+    # INDIVIDUAL DELIVERY DETAILS
+    # -------------------------------------------------
+
+    path(
+        '<int:pk>/',
+        views.delivery_detail,
+        name='delivery_detail'
     ),
 
 ]

@@ -105,6 +105,103 @@
         font-size: 13px;
     }
 
+    /* DELIVERY METHOD */
+
+    .delivery-method-info {
+        background: #f0f8f3;
+        border: 1px solid #d7ecdf;
+        padding: 14px;
+        border-radius: 9px;
+        margin-bottom: 20px;
+    }
+
+    .delivery-method-info strong {
+        display: block;
+        color: #087443;
+        font-size: 14px;
+        margin-bottom: 5px;
+    }
+
+    .delivery-method-info p {
+        color: #64748b;
+        font-size: 12px;
+        line-height: 1.6;
+        margin: 0;
+    }
+
+    /* GPS LOCATION */
+
+    .location-card {
+        background: #f8faf9;
+        border: 1px solid #e2eae4;
+        border-radius: 10px;
+        padding: 17px;
+        margin: 20px 0;
+    }
+
+    .location-card h3 {
+        color: #087443;
+        font-size: 15px;
+        margin: 0 0 7px;
+    }
+
+    .location-card p {
+        color: #718096;
+        font-size: 12px;
+        line-height: 1.6;
+        margin: 0 0 13px;
+    }
+
+    .location-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 12px;
+        background: white;
+        border: 1px solid #087443;
+        border-radius: 8px;
+        color: #087443;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: .2s ease;
+    }
+
+    .location-btn:hover {
+        background: #087443;
+        color: white;
+    }
+
+    .location-btn:disabled {
+        opacity: .65;
+        cursor: not-allowed;
+    }
+
+    .location-status {
+        font-size: 12px;
+        line-height: 1.5;
+        margin-top: 10px;
+        color: #64748b;
+    }
+
+    .location-status.success {
+        color: #087443;
+    }
+
+    .location-status.error {
+        color: #c62828;
+    }
+
+    .location-privacy {
+        font-size: 11px !important;
+        margin: 10px 0 0 !important;
+    }
+
+    /* ORDER ITEMS */
+
     .order-vendor {
         background: #f7faf8;
         border: 1px solid #e8eee9;
@@ -145,6 +242,51 @@
         margin-top: 9px;
     }
 
+    /* RIDER SELECTION */
+
+    .rider-selection {
+        background: #ffffff;
+        border: 1px solid #d7ecdf;
+        border-radius: 9px;
+        padding: 15px;
+        margin-top: 15px;
+    }
+
+    .rider-selection h4 {
+        color: #087443;
+        font-size: 14px;
+        margin: 0 0 7px;
+    }
+
+    .rider-selection p {
+        color: #718096;
+        font-size: 12px;
+        line-height: 1.6;
+        margin: 0 0 12px;
+    }
+
+    .rider-selection .form-field {
+        margin-bottom: 0;
+    }
+
+    .rider-selection .form-field label {
+        font-size: 13px;
+    }
+
+    .rider-selection .form-field select {
+        width: 100%;
+    }
+
+    .rider-selection .help-text {
+        display: block;
+        color: #718096;
+        font-size: 11px;
+        line-height: 1.5;
+        margin-top: 7px;
+    }
+
+    /* ORDER SUMMARY */
+
     .summary-row {
         display: flex;
         justify-content: space-between;
@@ -169,6 +311,8 @@
     .summary-total strong {
         color: #087443;
     }
+
+    /* PAYMENT PREVIEW */
 
     .payment-preview {
         background: #f0f8f3;
@@ -227,6 +371,8 @@
         line-height: 1.7;
         margin-top: 15px;
     }
+
+    /* BUTTONS */
 
     .place-order-btn {
         width: 100%;
@@ -293,75 +439,181 @@
         .checkout-heading h1 {
             font-size: 24px;
         }
+
+        .order-product {
+            font-size: 12px;
+        }
     }
 </style>
 {% endblock %}
 
+
 {% block content %}
+
 <div class="checkout-page">
 
     <div class="checkout-heading">
+
         <h1>Complete Your Checkout</h1>
+
         <p>
             Review your order, confirm your delivery details,
-            and proceed to payment.
+            select your delivery riders, and proceed to payment.
         </p>
+
     </div>
 
+
     <form method="POST" action="{% url 'orders:checkout' %}">
+
         {% csrf_token %}
 
         <div class="checkout-layout">
 
             <!-- DELIVERY INFORMATION AND ORDER ITEMS -->
+
             <div class="checkout-card">
 
                 <h2>Delivery Information</h2>
 
                 <p class="section-description">
-                    Provide accurate contact and delivery details so
-                    our delivery team can reach you.
+                    Provide accurate contact and delivery details
+                    so our delivery team can reach you.
                 </p>
 
+
                 {% if form.non_field_errors %}
+
                     <div class="error-summary">
+
                         {% for error in form.non_field_errors %}
                             <div>{{ error }}</div>
                         {% endfor %}
+
                     </div>
+
                 {% endif %}
 
+
+                <!-- DELIVERY METHOD -->
+
+                <div class="delivery-method-info">
+
+                    <strong>Choose Your Delivery Method</strong>
+
+                    <p>
+                        You can choose a GASLINK delivery rider or allow
+                        each vendor to handle delivery directly.
+                        If you select GASLINK riders, you must select
+                        a rider separately for every vendor order.
+                    </p>
+
+                </div>
+
+
+                <!-- RECIPIENT AND DELIVERY FIELDS -->
+
                 {% for field in form %}
-                    <div class="form-field">
 
-                        <label for="{{ field.id_for_label }}">
-                            {{ field.label }}
-                            {% if field.field.required %}
-                                <span style="color:#c62828;">*</span>
+                    {% if field.name == 'delivery_latitude' or field.name == 'delivery_longitude' %}
+
+                        {{ field.as_hidden }}
+
+                    {% elif field.name|slice:":16" == 'rider_for_vendor_' %}
+
+                        {# Rider fields are rendered inside their vendor sections below. #}
+
+                    {% else %}
+
+                        <div class="form-field">
+
+                            <label for="{{ field.id_for_label }}">
+
+                                {{ field.label }}
+
+                                {% if field.field.required %}
+                                    <span style="color:#c62828;">*</span>
+                                {% endif %}
+
+                            </label>
+
+                            {{ field }}
+
+                            {% if field.help_text %}
+
+                                <small style="display:block;color:#718096;margin-top:5px;">
+                                    {{ field.help_text }}
+                                </small>
+
                             {% endif %}
-                        </label>
 
-                        {{ field }}
+                            {% for error in field.errors %}
 
-                        {% if field.help_text %}
-                            <small style="display:block;color:#718096;margin-top:5px;">
-                                {{ field.help_text }}
-                            </small>
-                        {% endif %}
+                                <div class="field-error">
+                                    {{ error }}
+                                </div>
 
-                        {% for error in field.errors %}
-                            <div class="field-error">{{ error }}</div>
-                        {% endfor %}
+                            {% endfor %}
 
-                    </div>
+                        </div>
+
+                    {% endif %}
+
                 {% endfor %}
 
-                <h2 style="margin-top:30px;">Your Order Items</h2>
+
+                <!-- GPS LOCATION -->
+
+                <div class="location-card">
+
+                    <h3>📍 Share Your Delivery Location</h3>
+
+                    <p>
+                        Optionally share your current GPS location
+                        to help your delivery rider find your destination.
+                        Your written delivery address is still required.
+                    </p>
+
+                    <button
+                        type="button"
+                        class="location-btn"
+                        id="getLocationBtn"
+                    >
+
+                        <span>📍</span>
+
+                        <span>Use My Current Location</span>
+
+                    </button>
+
+                    <div
+                        id="locationStatus"
+                        class="location-status"
+                        aria-live="polite"
+                    >
+                        No GPS location has been shared.
+                        You can continue using your written address.
+                    </div>
+
+                    <p class="location-privacy">
+                        Your browser will request permission before sharing
+                        your location. You can decline and continue checkout.
+                    </p>
+
+                </div>
+
+
+                <!-- ORDER ITEMS -->
+
+                <h2 style="margin-top:30px;">
+                    Your Order Items
+                </h2>
 
                 <p class="section-description">
                     Your products are grouped according to their vendors.
-                    Each vendor group will become a separate order.
+                    Each vendor group becomes a separate order and delivery.
                 </p>
+
 
                 {% for vendor, items in vendor_groups.items %}
 
@@ -369,7 +621,9 @@
 
                         <h3>{{ vendor.business_name }}</h3>
 
+
                         {% for item in items %}
+
                             <div class="order-product">
 
                                 <span>
@@ -382,10 +636,73 @@
                                 </span>
 
                             </div>
+
                         {% endfor %}
 
+
                         <div class="vendor-note">
-                            Products supplied by {{ vendor.business_name }}.
+
+                            Products supplied by
+                            {{ vendor.business_name }}.
+
+                        </div>
+
+
+                        <!-- RIDER SELECTION FOR THIS VENDOR -->
+
+                        <div
+                            class="rider-selection"
+                            data-rider-selection
+                        >
+
+                            <h4>🚴 Select Delivery Rider</h4>
+
+                            <p>
+                                Choose the GASLINK rider who will collect
+                                these products from {{ vendor.business_name }}
+                                and deliver them to your address.
+                            </p>
+
+
+                            {% with field_name="rider_for_vendor_"|add:vendor.pk|stringformat:"s" %}
+
+                                {% for field in form %}
+
+                                    {% if field.name == field_name %}
+
+                                        <div class="form-field">
+
+                                            <label for="{{ field.id_for_label }}">
+                                                {{ field.label }}
+                                                <span style="color:#c62828;">*</span>
+                                            </label>
+
+                                            {{ field }}
+
+                                            {% if field.help_text %}
+
+                                                <small class="help-text">
+                                                    {{ field.help_text }}
+                                                </small>
+
+                                            {% endif %}
+
+                                            {% for error in field.errors %}
+
+                                                <div class="field-error">
+                                                    {{ error }}
+                                                </div>
+
+                                            {% endfor %}
+
+                                        </div>
+
+                                    {% endif %}
+
+                                {% endfor %}
+
+                            {% endwith %}
+
                         </div>
 
                     </div>
@@ -401,35 +718,62 @@
 
             </div>
 
+
             <!-- CHECKOUT SUMMARY -->
+
             <aside class="checkout-summary">
 
                 <h2>Order Summary</h2>
 
+
                 <div class="summary-row">
+
                     <span>Number of vendors</span>
+
                     <strong>{{ vendor_count }}</strong>
+
                 </div>
 
+
                 <div class="summary-row">
+
                     <span>Cart items</span>
+
                     <strong>{{ cart_items|length }}</strong>
+
                 </div>
 
+
                 <div class="summary-row">
+
                     <span>Subtotal</span>
-                    <strong>KSh {{ subtotal|floatformat:2 }}</strong>
+
+                    <strong>
+                        KSh {{ subtotal|floatformat:2 }}
+                    </strong>
+
                 </div>
 
+
                 <div class="summary-row">
+
                     <span>Delivery charges</span>
+
                     <strong>KSh 0.00</strong>
+
                 </div>
+
 
                 <div class="summary-row summary-total">
+
                     <span>Estimated Total</span>
-                    <strong>KSh {{ subtotal|floatformat:2 }}</strong>
+
+                    <strong>
+                        KSh {{ subtotal|floatformat:2 }}
+                    </strong>
+
                 </div>
+
 
                 <p class="secure-note">
                     Delivery charges are currently set to KSh 0.00.
@@ -437,51 +781,81 @@
                     page for each vendor order.
                 </p>
 
+
                 <!-- AVAILABLE PAYMENT METHODS -->
+
                 <div class="payment-preview">
 
                     <h3>Available Payment Methods</h3>
 
+
                     <div class="payment-option">
-                        <div class="payment-option-icon">📱</div>
+
+                        <div class="payment-option-icon">
+                            📱
+                        </div>
 
                         <div>
+
                             <strong>M-Pesa STK Push</strong>
+
                             <p>
                                 Receive a payment request on your phone
                                 and complete payment using your M-Pesa PIN.
                             </p>
+
                         </div>
+
                     </div>
 
+
                     <div class="payment-option">
-                        <div class="payment-option-icon">💵</div>
+
+                        <div class="payment-option-icon">
+                            💵
+                        </div>
 
                         <div>
+
                             <strong>Cash on Delivery</strong>
+
                             <p>
                                 Pay in cash when your LPG order is delivered.
                                 Payment is confirmed after collection.
                             </p>
+
                         </div>
+
                     </div>
 
                 </div>
 
-                <button type="submit" class="place-order-btn">
+
+                <button
+                    type="submit"
+                    class="place-order-btn"
+                >
                     Place Order &amp; Continue
                 </button>
 
-                <a href="{% url 'orders:cart' %}" class="return-cart">
+
+                <a
+                    href="{% url 'orders:cart' %}"
+                    class="return-cart"
+                >
                     ← Return to Shopping Cart
                 </a>
 
+
                 <div class="checkout-security">
+
                     <span>🔒</span>
+
                     <span>
                         Your delivery information is submitted securely.
                         Payment is handled separately on the next page.
                     </span>
+
                 </div>
 
             </aside>
@@ -491,4 +865,165 @@
     </form>
 
 </div>
+
+
+<!-- GPS LOCATION SCRIPT -->
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const locationButton = document.getElementById('getLocationBtn');
+    const locationStatus = document.getElementById('locationStatus');
+
+    const latitudeInput = document.getElementById('id_delivery_latitude');
+    const longitudeInput = document.getElementById('id_delivery_longitude');
+
+    if (
+        locationButton &&
+        locationStatus &&
+        latitudeInput &&
+        longitudeInput
+    ) {
+
+        locationButton.addEventListener('click', function () {
+
+            if (!navigator.geolocation) {
+
+                locationStatus.textContent =
+                    'Your browser does not support GPS location sharing. Please enter your delivery address manually.';
+
+                locationStatus.className = 'location-status error';
+
+                return;
+            }
+
+            locationButton.disabled = true;
+
+            locationButton.innerHTML = 'Getting your location...';
+
+            locationStatus.textContent =
+                'Please allow location access when your browser asks for permission.';
+
+            locationStatus.className = 'location-status';
+
+
+            navigator.geolocation.getCurrentPosition(
+
+                function (position) {
+
+                    const latitude = position.coords.latitude;
+                    const longitude = position.coords.longitude;
+
+                    latitudeInput.value = latitude.toFixed(6);
+                    longitudeInput.value = longitude.toFixed(6);
+
+                    locationStatus.textContent =
+                        'Your GPS location has been successfully added to your delivery details.';
+
+                    locationStatus.className =
+                        'location-status success';
+
+                    locationButton.innerHTML =
+                        '✓ Location Successfully Added';
+
+                    locationButton.disabled = false;
+
+                },
+
+
+                function (error) {
+
+                    let errorMessage =
+                        'Unable to get your location. You can still continue using your written delivery address.';
+
+                    if (error.code === error.PERMISSION_DENIED) {
+
+                        errorMessage =
+                            'Location permission was denied. You can still continue using your written delivery address.';
+
+                    } else if (error.code === error.POSITION_UNAVAILABLE) {
+
+                        errorMessage =
+                            'Your current location is unavailable. Please try again or use your written delivery address.';
+
+                    } else if (error.code === error.TIMEOUT) {
+
+                        errorMessage =
+                            'Location request timed out. Please try again or use your written delivery address.';
+
+                    }
+
+                    latitudeInput.value = '';
+                    longitudeInput.value = '';
+
+                    locationStatus.textContent = errorMessage;
+
+                    locationStatus.className =
+                        'location-status error';
+
+                    locationButton.innerHTML =
+                        '📍 Try Again';
+
+                    locationButton.disabled = false;
+
+                },
+
+
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0
+                }
+
+            );
+
+        });
+
+    }
+
+
+    // --------------------------------------------------
+    // SHOW/HIDE RIDER SELECTION BASED ON DELIVERY METHOD
+    // --------------------------------------------------
+
+    const deliveryMethodSelect =
+        document.getElementById('id_delivery_method');
+
+    const riderSections =
+        document.querySelectorAll('[data-rider-selection]');
+
+
+    function updateRiderVisibility() {
+
+        if (!deliveryMethodSelect) {
+            return;
+        }
+
+        const isRiderDelivery =
+            deliveryMethodSelect.value === 'RIDER';
+
+        riderSections.forEach(function (section) {
+
+            section.style.display =
+                isRiderDelivery ? 'block' : 'none';
+
+        });
+
+    }
+
+
+    if (deliveryMethodSelect) {
+
+        deliveryMethodSelect.addEventListener(
+            'change',
+            updateRiderVisibility
+        );
+
+        updateRiderVisibility();
+
+    }
+
+});
+</script>
+
 {% endblock %}

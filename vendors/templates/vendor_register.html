@@ -9,8 +9,14 @@
     {% endif %}
 {% endblock %}
 
+
 {% block extra_css %}
 <style>
+
+    /* ==========================================
+       MAIN REGISTRATION LAYOUT
+    ========================================== */
+
     .register-wrapper {
         max-width: 950px;
         margin: 30px auto 50px;
@@ -33,6 +39,11 @@
         line-height: 1.6;
     }
 
+
+    /* ==========================================
+       NOTIFICATION MESSAGES
+    ========================================== */
+
     .form-note {
         background: #fff8e1;
         border-left: 4px solid #e5a000;
@@ -42,6 +53,30 @@
         color: #72520a;
         line-height: 1.6;
     }
+
+    .general-errors {
+        background: #fef2f2;
+        color: #991b1b;
+        padding: 13px 16px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+    }
+
+    .security-note {
+        background: #f0f8f3;
+        border: 1px solid #d5eadc;
+        padding: 14px 16px;
+        border-radius: 8px;
+        color: #315b43;
+        font-size: 13px;
+        line-height: 1.6;
+        margin-bottom: 20px;
+    }
+
+
+    /* ==========================================
+       FORM SECTIONS
+    ========================================== */
 
     .form-section {
         background: #fff;
@@ -86,6 +121,11 @@
         margin: 0;
     }
 
+
+    /* ==========================================
+       FORM GRID AND FIELD GROUPS
+    ========================================== */
+
     .form-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -94,6 +134,7 @@
 
     .form-group {
         min-width: 0;
+        width: 100%;
     }
 
     .form-group.full-width {
@@ -112,36 +153,90 @@
         color: #dc2626;
     }
 
+
+    /* ==========================================
+       INPUT FIELD VISIBILITY
+       Applies to business and vendor account
+       registration fields.
+    ========================================== */
+
     .form-control,
     .form-group input:not([type="checkbox"]),
     .form-group select,
     .form-group textarea {
-        width: 100%;
-        padding: 12px 13px;
-        border: 1px solid #d8e0da;
-        border-radius: 8px;
-        font-size: 14px;
-        color: #26352c;
-        background: #fff;
-        box-sizing: border-box;
+        display: block !important;
+        width: 100% !important;
+        min-height: 46px;
+        padding: 12px 14px !important;
+        border: 1px solid #cbd5d0 !important;
+        border-radius: 8px !important;
+        font-family: inherit;
+        font-size: 14px !important;
+        font-weight: 400;
+        color: #26352c !important;
+        background-color: #ffffff !important;
+        box-sizing: border-box !important;
+        visibility: visible !important;
+        opacity: 1 !important;
         transition: border-color .2s, box-shadow .2s;
     }
+
+    /* Ensure password inputs remain visible */
+
+    .form-group input[type="password"] {
+        display: block !important;
+        width: 100% !important;
+        min-height: 46px;
+        padding: 12px 14px !important;
+        background: #ffffff !important;
+        color: #26352c !important;
+        border: 1px solid #cbd5d0 !important;
+        border-radius: 8px !important;
+        box-sizing: border-box !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+    }
+
+    /* Input focus appearance */
 
     .form-control:focus,
     .form-group input:focus,
     .form-group select:focus,
     .form-group textarea:focus {
         outline: none;
-        border-color: #087443;
+        border-color: #087443 !important;
         box-shadow: 0 0 0 3px rgba(8,116,67,.10);
     }
+
+    /* Placeholder appearance */
+
+    .form-group input::placeholder,
+    .form-group textarea::placeholder {
+        color: #94a3a0 !important;
+        opacity: 1;
+    }
+
+    /* Textarea appearance */
 
     .form-group textarea {
         resize: vertical;
         min-height: 95px;
     }
 
+
+    /* ==========================================
+       HELP TEXT AND VALIDATION
+    ========================================== */
+
     .field-help {
+        display: block;
+        color: #829087;
+        font-size: 12px;
+        margin-top: 6px;
+        line-height: 1.5;
+    }
+
+    .form-group .helptext {
         display: block;
         color: #829087;
         font-size: 12px;
@@ -162,13 +257,10 @@
         margin-bottom: 3px;
     }
 
-    .general-errors {
-        background: #fef2f2;
-        color: #991b1b;
-        padding: 13px 16px;
-        border-radius: 8px;
-        margin-bottom: 20px;
-    }
+
+    /* ==========================================
+       GOOGLE MAPS INSTRUCTIONS
+    ========================================== */
 
     .map-instructions {
         background: #f0f8f3;
@@ -193,6 +285,11 @@
         text-decoration: underline;
     }
 
+
+    /* ==========================================
+       CHECKBOX FIELDS
+    ========================================== */
+
     .checkbox-group {
         display: flex;
         align-items: flex-start;
@@ -205,7 +302,7 @@
         box-sizing: border-box;
     }
 
-    .checkbox-group input {
+    .checkbox-group input[type="checkbox"] {
         width: 18px;
         height: 18px;
         accent-color: #087443;
@@ -226,16 +323,34 @@
         margin-top: 3px;
     }
 
-    .security-note {
-        background: #f0f8f3;
-        border: 1px solid #d5eadc;
-        padding: 14px 16px;
-        border-radius: 8px;
-        color: #315b43;
-        font-size: 13px;
-        line-height: 1.6;
-        margin-bottom: 20px;
+
+    /* ==========================================
+       VENDOR ACCOUNT INPUT SECTION
+    ========================================== */
+
+    .vendor-account-section {
+        border-top: 3px solid #087443;
     }
+
+    .vendor-account-section .form-group {
+        display: block;
+        visibility: visible;
+        opacity: 1;
+    }
+
+    .vendor-account-section input {
+        display: block !important;
+        width: 100% !important;
+        min-height: 46px !important;
+        background-color: #ffffff !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+    }
+
+
+    /* ==========================================
+       FORM ACTION BUTTONS
+    ========================================== */
 
     .form-actions {
         display: flex;
@@ -277,7 +392,13 @@
         background: #f1f5f2;
     }
 
+
+    /* ==========================================
+       RESPONSIVE DESIGN
+    ========================================== */
+
     @media(max-width: 650px) {
+
         .form-grid {
             grid-template-columns: 1fr;
             gap: 16px;
@@ -304,15 +425,21 @@
             width: 100%;
             box-sizing: border-box;
         }
+
     }
+
 </style>
 {% endblock %}
+
 
 {% block content %}
 
 <div class="register-wrapper">
 
-    <!-- PAGE HEADING -->
+    <!-- ======================================
+         PAGE HEADING
+    ======================================= -->
+
     <div class="page-heading">
 
         <h1>
@@ -333,24 +460,37 @@
 
     </div>
 
-    <!-- REGISTRATION NOTICE -->
+
+    <!-- ======================================
+         REGISTRATION NOTICE
+    ======================================= -->
+
     {% if not is_edit %}
 
         <div class="form-note">
+
             <strong>Important: Vendor approval required</strong><br>
+
             Your business application will be reviewed by the GASLINK KISII administrator.
             You will receive access to vendor management features after approval.
             Please provide accurate business and account information.
+
         </div>
 
     {% endif %}
 
-    <!-- MAIN FORM -->
+
+    <!-- ======================================
+         MAIN REGISTRATION FORM
+    ======================================= -->
+
     <form method="POST" novalidate>
 
         {% csrf_token %}
 
+
         <!-- GENERAL ERRORS -->
+
         {% if form.non_field_errors or account_form.non_field_errors %}
 
             <div class="general-errors">
@@ -362,7 +502,11 @@
 
         {% endif %}
 
-        <!-- BUSINESS INFORMATION -->
+
+        <!-- ==================================
+             SECTION 1: BUSINESS INFORMATION
+        =================================== -->
+
         <div class="form-section">
 
             <div class="section-heading">
@@ -375,6 +519,7 @@
                 </div>
 
             </div>
+
 
             <div class="form-grid">
 
@@ -389,6 +534,7 @@
 
                 </div>
 
+
                 <div class="form-group">
 
                     <label for="{{ form.business_registration_number.id_for_label }}">
@@ -399,6 +545,7 @@
                     {{ form.business_registration_number.errors }}
 
                 </div>
+
 
                 <div class="form-group">
 
@@ -411,6 +558,7 @@
 
                 </div>
 
+
                 <div class="form-group">
 
                     <label for="{{ form.email.id_for_label }}">
@@ -422,6 +570,7 @@
 
                 </div>
 
+
                 <div class="form-group full-width">
 
                     <label for="{{ form.website.id_for_label }}">
@@ -432,6 +581,7 @@
                     {{ form.website.errors }}
 
                 </div>
+
 
                 <div class="form-group full-width">
 
@@ -452,7 +602,11 @@
 
         </div>
 
-        <!-- BUSINESS LOCATION -->
+
+        <!-- ==================================
+             SECTION 2: BUSINESS LOCATION
+        =================================== -->
+
         <div class="form-section">
 
             <div class="section-heading">
@@ -465,6 +619,7 @@
                 </div>
 
             </div>
+
 
             <div class="map-instructions">
 
@@ -481,7 +636,9 @@
                 <a href="https://www.google.com/maps/"
                    target="_blank"
                    rel="noopener noreferrer">
+
                     Open Google Maps ↗
+
                 </a>
 
                 <p>
@@ -490,6 +647,7 @@
                 </p>
 
             </div>
+
 
             <div class="form-grid">
 
@@ -504,6 +662,7 @@
 
                 </div>
 
+
                 <div class="form-group">
 
                     <label for="{{ form.landmark.id_for_label }}">
@@ -514,6 +673,7 @@
                     {{ form.landmark.errors }}
 
                 </div>
+
 
                 <div class="form-group">
 
@@ -526,6 +686,7 @@
 
                 </div>
 
+
                 <div class="form-group">
 
                     <label for="{{ form.county.id_for_label }}">
@@ -536,6 +697,7 @@
                     {{ form.county.errors }}
 
                 </div>
+
 
                 <div class="form-group full-width">
 
@@ -552,6 +714,7 @@
 
                 </div>
 
+
                 <div class="form-group">
 
                     <label for="{{ form.latitude.id_for_label }}">
@@ -562,6 +725,7 @@
                     {{ form.latitude.errors }}
 
                 </div>
+
 
                 <div class="form-group">
 
@@ -578,7 +742,11 @@
 
         </div>
 
-        <!-- BUSINESS OPERATIONS -->
+
+        <!-- ==================================
+             SECTION 3: BUSINESS OPERATIONS
+        =================================== -->
+
         <div class="form-section">
 
             <div class="section-heading">
@@ -591,6 +759,7 @@
                 </div>
 
             </div>
+
 
             <div class="form-grid">
 
@@ -605,6 +774,7 @@
 
                 </div>
 
+
                 <div class="form-group">
 
                     <div class="checkbox-group">
@@ -612,11 +782,13 @@
                         {{ form.delivery_available }}
 
                         <label for="{{ form.delivery_available.id_for_label }}">
+
                             Delivery Available
 
                             <small>
                                 Customers can request delivery to their locations.
                             </small>
+
                         </label>
 
                     </div>
@@ -625,6 +797,7 @@
 
                 </div>
 
+
                 <div class="form-group">
 
                     <div class="checkbox-group">
@@ -632,11 +805,13 @@
                         {{ form.pickup_available }}
 
                         <label for="{{ form.pickup_available.id_for_label }}">
+
                             Customer Pickup Available
 
                             <small>
                                 Customers can collect products from your business.
                             </small>
+
                         </label>
 
                     </div>
@@ -644,6 +819,7 @@
                     {{ form.pickup_available.errors }}
 
                 </div>
+
 
                 <div class="form-group full-width">
 
@@ -664,10 +840,14 @@
 
         </div>
 
-        <!-- VENDOR ACCOUNT SECURITY -->
+
+        <!-- ==================================
+             SECTION 4: VENDOR ACCOUNT SECURITY
+        =================================== -->
+
         {% if not is_edit %}
 
-            <div class="form-section">
+            <div class="form-section vendor-account-section">
 
                 <div class="section-heading">
 
@@ -680,6 +860,7 @@
 
                 </div>
 
+
                 <div class="security-note">
 
                     Your vendor account will remain pending until an administrator
@@ -688,7 +869,11 @@
 
                 </div>
 
+
                 <div class="form-grid">
+
+
+                    <!-- FIRST NAME -->
 
                     <div class="form-group">
 
@@ -699,7 +884,14 @@
                         {{ account_form.first_name }}
                         {{ account_form.first_name.errors }}
 
+                        <small class="field-help">
+                            Enter the first name of the business account owner.
+                        </small>
+
                     </div>
+
+
+                    <!-- LAST NAME -->
 
                     <div class="form-group">
 
@@ -710,7 +902,14 @@
                         {{ account_form.last_name }}
                         {{ account_form.last_name.errors }}
 
+                        <small class="field-help">
+                            Enter the last name of the business account owner.
+                        </small>
+
                     </div>
+
+
+                    <!-- ACCOUNT EMAIL -->
 
                     <div class="form-group full-width">
 
@@ -727,6 +926,9 @@
 
                     </div>
 
+
+                    <!-- CREATE PASSWORD -->
+
                     <div class="form-group">
 
                         <label for="{{ account_form.password1.id_for_label }}">
@@ -736,7 +938,14 @@
                         {{ account_form.password1 }}
                         {{ account_form.password1.errors }}
 
+                        <small class="field-help">
+                            Choose a strong password that is difficult to guess.
+                        </small>
+
                     </div>
+
+
+                    <!-- CONFIRM PASSWORD -->
 
                     <div class="form-group">
 
@@ -747,7 +956,12 @@
                         {{ account_form.password2 }}
                         {{ account_form.password2.errors }}
 
+                        <small class="field-help">
+                            Re-enter your password to confirm it.
+                        </small>
+
                     </div>
+
 
                 </div>
 
@@ -755,7 +969,11 @@
 
         {% endif %}
 
-        <!-- FORM ACTIONS -->
+
+        <!-- ==================================
+             SECTION 5: FORM ACTIONS
+        =================================== -->
+
         <div class="form-actions">
 
             {% if is_edit %}
@@ -778,8 +996,10 @@
 
         </div>
 
+
     </form>
 
 </div>
 
 {% endblock %}
+

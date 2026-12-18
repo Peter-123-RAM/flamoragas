@@ -1,5 +1,8 @@
 
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+
 from vendors.models import Vendor
 
 
@@ -43,19 +46,29 @@ class Product(models.Model):
         CYLINDER = 'CYLINDER', 'Complete Cylinder'
         ACCESSORY = 'ACCESSORY', 'Gas Accessory'
 
-    # Vendor who owns the product.
+    # --------------------------------------------------
+    # VENDOR WHO OWNS THE PRODUCT
+    # --------------------------------------------------
+
     vendor = models.ForeignKey(
         Vendor,
         on_delete=models.CASCADE,
         related_name='products'
     )
 
-    # Category selected from the database.
+    # --------------------------------------------------
+    # PRODUCT CATEGORY
+    # --------------------------------------------------
+
     category = models.ForeignKey(
         ProductCategory,
         on_delete=models.PROTECT,
         related_name='products'
     )
+
+    # --------------------------------------------------
+    # PRODUCT INFORMATION
+    # --------------------------------------------------
 
     name = models.CharField(
         max_length=200
@@ -81,6 +94,10 @@ class Product(models.Model):
 
     description = models.TextField()
 
+    # --------------------------------------------------
+    # PRICE AND STOCK
+    # --------------------------------------------------
+
     price = models.DecimalField(
         max_digits=10,
         decimal_places=2
@@ -90,15 +107,46 @@ class Product(models.Model):
         default=0
     )
 
+    # --------------------------------------------------
+    # PRODUCT IMAGE
+    # --------------------------------------------------
+
     image = models.ImageField(
         upload_to='products/',
         blank=True,
         null=True
     )
 
+    # --------------------------------------------------
+    # PREFERRED DELIVERY RIDER
+    # --------------------------------------------------
+
+    preferred_rider = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='preferred_products',
+        limit_choices_to={
+            'role': 'RIDER',
+            'is_active': True,
+        },
+        help_text=(
+            'Select the rider who will normally deliver this product.'
+        )
+    )
+
+    # --------------------------------------------------
+    # AVAILABILITY
+    # --------------------------------------------------
+
     is_available = models.BooleanField(
         default=True
     )
+
+    # --------------------------------------------------
+    # TIMESTAMPS
+    # --------------------------------------------------
 
     created_at = models.DateTimeField(
         auto_now_add=True
@@ -108,14 +156,61 @@ class Product(models.Model):
         auto_now=True
     )
 
+    # --------------------------------------------------
+    # MODEL SETTINGS
+    # --------------------------------------------------
+
     class Meta:
         ordering = ['-created_at']
         verbose_name = 'Product'
         verbose_name_plural = 'Products'
 
+    # --------------------------------------------------
+    # VALIDATION
+    # --------------------------------------------------
+
+    def clean(self):
+
+        super().clean()
+
+        if self.preferred_rider:
+
+            if self.preferred_rider.role != 'RIDER':
+                raise ValidationError({
+                    'preferred_rider': (
+                        'The selected user must have a rider account.'
+                    )
+                })
+
+            if not self.preferred_rider.is_active:
+                raise ValidationError({
+                    'preferred_rider': (
+                        'The selected rider account is inactive.'
+                    )
+                })
+
+    # --------------------------------------------------
+    # STRING REPRESENTATION
+    # --------------------------------------------------
+
     def __str__(self):
         return self.name
 
+    # --------------------------------------------------
+    # PRODUCT PROPERTIES
+    # --------------------------------------------------
+
     @property
     def in_stock(self):
-        return self.stock_quantity > 0 and self.is_available
+        return (
+            self.stock_quantity > 0
+            and self.is_available
+        )
+
+    @property
+    def has_delivery_rider(self):
+        return (
+            self.preferred_rider is not None
+            and self.preferred_rider.is_active
+            and self.preferred_rider.role == 'RIDER'
+        )

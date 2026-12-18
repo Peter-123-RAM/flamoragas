@@ -5,151 +5,488 @@
 
 {% block extra_css %}
 <style>
-    .delivery-page { max-width: 1200px; margin: auto; padding-bottom: 40px; }
-    .page-heading { margin-bottom: 25px; }
-    .page-heading h1 { color: #087443; font-size: 29px; margin-bottom: 7px; }
-    .page-heading p { color: #64748b; }
+    .delivery-page {
+        max-width: 1200px;
+        margin: auto;
+        padding: 10px 0 45px;
+    }
+
+    .page-heading {
+        margin-bottom: 25px;
+    }
+
+    .page-heading h1 {
+        color: #087443;
+        font-size: 29px;
+        margin-bottom: 7px;
+    }
+
+    .page-heading p {
+        color: #64748b;
+        margin: 0;
+    }
+
     .welcome-panel {
         background: linear-gradient(120deg, #065f38, #0b9960);
-        color: white; padding: 28px; border-radius: 14px; margin-bottom: 25px;
+        color: white;
+        padding: 28px;
+        border-radius: 14px;
+        margin-bottom: 25px;
     }
-    .welcome-panel h2 { margin-bottom: 8px; font-size: 23px; }
-    .welcome-panel p { color: #e7f5ed; margin: 0; line-height: 1.6; }
+
+    .welcome-panel h2 {
+        margin-bottom: 8px;
+        font-size: 23px;
+    }
+
+    .welcome-panel p {
+        color: #e7f5ed;
+        margin: 0;
+        line-height: 1.6;
+    }
+
     .stats-grid {
-        display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 17px; margin-bottom: 30px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        gap: 17px;
+        margin-bottom: 30px;
     }
+
     .stat-card {
-        background: white; border: 1px solid #e8eee9; border-radius: 12px;
-        padding: 22px; box-shadow: 0 3px 12px rgba(0,0,0,.04);
+        background: white;
+        border: 1px solid #e8eee9;
+        border-radius: 12px;
+        padding: 22px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.04);
     }
-    .stat-card p { color: #64748b; font-size: 14px; margin-bottom: 10px; }
-    .stat-card h2 { color: #087443; font-size: 27px; }
-    .section-title { color: #263238; font-size: 21px; margin: 28px 0 16px; }
+
+    .stat-card p {
+        color: #64748b;
+        font-size: 14px;
+        margin-bottom: 10px;
+    }
+
+    .stat-card h2 {
+        color: #087443;
+        font-size: 27px;
+        margin: 0;
+    }
+
+    .section-title {
+        color: #263238;
+        font-size: 21px;
+        margin: 28px 0 16px;
+    }
+
     .table-wrap {
-        overflow-x: auto; background: white; border: 1px solid #e8eee9;
+        overflow-x: auto;
+        background: white;
+        border: 1px solid #e8eee9;
         border-radius: 12px;
     }
-    .delivery-table { width: 100%; border-collapse: collapse; min-width: 700px; }
-    .delivery-table th, .delivery-table td {
-        padding: 14px 16px; text-align: left; border-bottom: 1px solid #edf1ee;
+
+    .delivery-table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 680px;
+    }
+
+    .delivery-table th,
+    .delivery-table td {
+        padding: 14px 16px;
+        text-align: left;
+        border-bottom: 1px solid #edf1ee;
         font-size: 14px;
     }
-    .delivery-table th { color: #52615a; background: #f7faf8; }
-    .delivery-table td { color: #475569; }
-    .delivery-table tr:last-child td { border-bottom: 0; }
-    .delivery-link { color: #087443; font-weight: 600; text-decoration: none; }
-    .delivery-link:hover { text-decoration: underline; }
+
+    .delivery-table th {
+        color: #52615a;
+        background: #f7faf8;
+    }
+
+    .delivery-table td {
+        color: #475569;
+    }
+
+    .delivery-table tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .delivery-link {
+        color: #087443;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .delivery-link:hover {
+        text-decoration: underline;
+    }
+
     .status {
-        display: inline-block; padding: 5px 10px; border-radius: 20px;
-        font-size: 12px; font-weight: 700; background: #edf2f7; color: #475569;
+        display: inline-block;
+        padding: 5px 10px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        background: #edf2f7;
+        color: #475569;
+        white-space: nowrap;
     }
-    .status-delivered { background: #dcfce7; color: #166534; }
-    .status-failed, .status-cancelled { background: #fee2e2; color: #991b1b; }
-    .status-in-transit, .status-picked-up { background: #dbeafe; color: #1d4ed8; }
-    .status-assigned { background: #fef3c7; color: #92400e; }
-    .empty-state { padding: 35px; text-align: center; color: #64748b; }
+
+    .status-delivered {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .status-failed,
+    .status-cancelled {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .status-in-transit,
+    .status-picked-up {
+        background: #dbeafe;
+        color: #1d4ed8;
+    }
+
+    .status-assigned {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-pending {
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .empty-state {
+        padding: 35px;
+        text-align: center;
+        color: #64748b;
+    }
+
+    .empty-state h3 {
+        color: #334155;
+        margin-bottom: 8px;
+    }
+
+    .empty-state p {
+        margin: 0;
+        line-height: 1.6;
+    }
+
+    .dashboard-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 20px;
+    }
+
     .action-link {
-        display: inline-block; background: #087443; color: white; padding: 10px 16px;
-        border-radius: 8px; text-decoration: none; font-weight: 600; margin-top: 15px;
+        display: inline-block;
+        background: #087443;
+        color: white;
+        padding: 11px 17px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: 600;
     }
+
+    .action-link:hover {
+        background: #065f38;
+        color: white;
+    }
+
+    .secondary-link {
+        background: #e8f5ed;
+        color: #087443;
+    }
+
+    .secondary-link:hover {
+        background: #d5ecdf;
+        color: #065f38;
+    }
+
     @media(max-width: 600px) {
-        .page-heading h1 { font-size: 24px; }
-        .welcome-panel { padding: 22px; }
+        .page-heading h1 {
+            font-size: 24px;
+        }
+
+        .welcome-panel {
+            padding: 22px;
+        }
+
+        .stat-card {
+            padding: 18px;
+        }
     }
 </style>
 {% endblock %}
 
+
 {% block content %}
 <div class="delivery-page">
 
+    <!-- PAGE HEADING -->
     <div class="page-heading">
-        <h1>Delivery Dashboard</h1>
-        <p>Monitor deliveries and keep GASLINK KISII orders moving.</p>
-    </div>
-
-    <div class="welcome-panel">
-        <h2>Welcome, {{ request.user.get_full_name|default:request.user.username }}!</h2>
-        <p>Manage delivery activities, monitor progress and keep customers informed.</p>
-    </div>
-
-    <div class="stats-grid">
-        <div class="stat-card">
-            <p>Total Deliveries</p>
-            <h2>{{ total_deliveries|default:0 }}</h2>
-        </div>
-        <div class="stat-card">
-            <p>Pending Deliveries</p>
-            <h2>{{ pending_deliveries|default:0 }}</h2>
-        </div>
-        <div class="stat-card">
-            <p>Assigned Deliveries</p>
-            <h2>{{ assigned_count|default:0 }}</h2>
-        </div>
-        <div class="stat-card">
-            <p>In Transit</p>
-            <h2>{{ in_transit_count|default:0 }}</h2>
-        </div>
-        <div class="stat-card">
-            <p>Delivered</p>
-            <h2>{{ delivered_count|default:0 }}</h2>
-        </div>
-    </div>
-
-    <h2 class="section-title">Recent Deliveries</h2>
-
-    <div class="table-wrap">
-        {% if recent_deliveries %}
-        <table class="delivery-table">
-            <thead>
-                <tr>
-                    <th>Tracking Number</th>
-                    <th>Customer</th>
-                    <th>Destination</th>
-                    <th>Rider</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for delivery in recent_deliveries %}
-                <tr>
-                    <td>{{ delivery.tracking_number|truncatechars:13 }}</td>
-                    <td>{{ delivery.recipient_name }}</td>
-                    <td>{{ delivery.delivery_town }}</td>
-                    <td>
-                        {% if delivery.rider %}
-                            {{ delivery.rider.get_full_name|default:delivery.rider.username }}
-                        {% else %}
-                            Not assigned
-                        {% endif %}
-                    </td>
-                    <td>
-                        <span class="status status-{{ delivery.status|lower|cut:'_' }}">
-                            {{ delivery.get_status_display }}
-                        </span>
-                    </td>
-                    <td>
-                        <a class="delivery-link"
-                           href="{% url 'deliveries:delivery_detail' delivery.pk %}">
-                            View details
-                        </a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        {% if request.user.role == 'RIDER' %}
+            <h1>Rider Dashboard</h1>
+            <p>Manage your assigned deliveries and update delivery progress.</p>
         {% else %}
-        <div class="empty-state">
-            <h3>No deliveries yet</h3>
-            <p>Delivery records will appear here when orders are prepared for delivery.</p>
-        </div>
+            <h1>Delivery Dashboard</h1>
+            <p>Monitor deliveries and keep GASLINK KISII orders moving.</p>
         {% endif %}
     </div>
 
-    <a href="{% url 'deliveries:assigned_deliveries' %}" class="action-link">
-        View Assigned Deliveries
-    </a>
+
+    <!-- WELCOME PANEL -->
+    <div class="welcome-panel">
+
+        {% if request.user.role == 'RIDER' %}
+
+            <h2>
+                Welcome,
+                {{ request.user.get_full_name|default:request.user.username }}!
+            </h2>
+
+            <p>
+                This is your rider account dashboard. View your assigned
+                deliveries, collect orders from vendors, update delivery
+                progress and confirm completed deliveries.
+            </p>
+
+        {% else %}
+
+            <h2>
+                Welcome,
+                {{ request.user.get_full_name|default:request.user.username }}!
+            </h2>
+
+            <p>
+                Manage delivery activities, monitor rider assignments
+                and keep customers informed about their orders.
+            </p>
+
+        {% endif %}
+
+    </div>
+
+
+    <!-- RIDER STATISTICS -->
+    {% if request.user.role == 'RIDER' %}
+
+        <div class="stats-grid">
+
+            <div class="stat-card">
+                <p>My Total Deliveries</p>
+                <h2>{{ total_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Awaiting Pickup</p>
+                <h2>{{ pending_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>In Progress</p>
+                <h2>{{ in_transit_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Completed</p>
+                <h2>{{ completed_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Failed Deliveries</p>
+                <h2>{{ failed_deliveries|default:0 }}</h2>
+            </div>
+
+        </div>
+
+
+        <h2 class="section-title">My Recent Deliveries</h2>
+
+
+    <!-- ADMIN STATISTICS -->
+    {% else %}
+
+        <div class="stats-grid">
+
+            <div class="stat-card">
+                <p>Total Deliveries</p>
+                <h2>{{ total_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Pending Deliveries</p>
+                <h2>{{ pending_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Assigned Deliveries</p>
+                <h2>{{ assigned_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>In Transit</p>
+                <h2>{{ in_transit_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Completed</p>
+                <h2>{{ completed_deliveries|default:0 }}</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Failed Deliveries</p>
+                <h2>{{ failed_deliveries|default:0 }}</h2>
+            </div>
+
+        </div>
+
+
+        <h2 class="section-title">Recent Deliveries</h2>
+
+    {% endif %}
+
+
+    <!-- RECENT DELIVERIES TABLE -->
+    <div class="table-wrap">
+
+        {% if recent_deliveries %}
+
+            <table class="delivery-table">
+
+                <thead>
+                    <tr>
+                        <th>Tracking Number</th>
+                        <th>Customer</th>
+                        <th>Destination</th>
+
+                        {% if request.user.role != 'RIDER' %}
+                            <th>Rider</th>
+                        {% endif %}
+
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+
+                <tbody>
+
+                    {% for delivery in recent_deliveries %}
+
+                        <tr>
+
+                            <td>
+                                {{ delivery.tracking_number|truncatechars:13 }}
+                            </td>
+
+                            <td>
+                                {{ delivery.recipient_name }}
+                            </td>
+
+                            <td>
+                                {{ delivery.delivery_town }}
+                            </td>
+
+
+                            {% if request.user.role != 'RIDER' %}
+
+                                <td>
+                                    {% if delivery.rider %}
+                                        {{ delivery.rider.get_full_name|default:delivery.rider.username }}
+                                    {% else %}
+                                        Not assigned
+                                    {% endif %}
+                                </td>
+
+                            {% endif %}
+
+
+                            <td>
+                                <span class="status status-{{ delivery.status|lower|cut:'_' }}">
+                                    {{ delivery.get_status_display }}
+                                </span>
+                            </td>
+
+
+                            <td>
+                                <a
+                                    class="delivery-link"
+                                    href="{% url 'deliveries:delivery_detail' delivery.pk %}"
+                                >
+                                    View details
+                                </a>
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        {% else %}
+
+            <div class="empty-state">
+
+                {% if request.user.role == 'RIDER' %}
+
+                    <h3>No Deliveries Assigned Yet</h3>
+
+                    <p>
+                        You do not currently have any deliveries assigned
+                        to your account. Once an administrator or vendor
+                        assigns a delivery to you, it will appear here.
+                    </p>
+
+                {% else %}
+
+                    <h3>No Deliveries Yet</h3>
+
+                    <p>
+                        Delivery records will appear here when customer
+                        orders are prepared for delivery.
+                    </p>
+
+                {% endif %}
+
+            </div>
+
+        {% endif %}
+
+    </div>
+
+
+    <!-- DASHBOARD ACTIONS -->
+    <div class="dashboard-actions">
+
+        {% if request.user.role == 'RIDER' %}
+
+            <a
+                href="{% url 'deliveries:assigned_deliveries' %}"
+                class="action-link"
+            >
+                View My Assigned Deliveries
+            </a>
+
+        {% else %}
+
+            <a
+                href="{% url 'deliveries:assigned_deliveries' %}"
+                class="action-link"
+            >
+                View Assigned Deliveries
+            </a>
+
+        {% endif %}
+
+    </div>
 
 </div>
 {% endblock %}

@@ -15,6 +15,11 @@ from .forms import ProductForm
 # --------------------------------------------------
 
 def get_approved_vendor(user):
+    """
+    Return the vendor account belonging to the logged-in user.
+    Only approved vendors can manage products.
+    """
+
     try:
         vendor = user.vendor
     except Vendor.DoesNotExist:
@@ -35,13 +40,19 @@ def get_approved_vendor(user):
 # --------------------------------------------------
 
 def product_list(request):
+    """
+    Display available products belonging to approved vendors.
+    Supports searching and category filtering.
+    """
+
     products = Product.objects.filter(
         is_available=True,
         stock_quantity__gt=0,
         vendor__status=Vendor.Status.APPROVED
     ).select_related(
         'vendor',
-        'category'
+        'category',
+        'preferred_rider'
     )
 
     search_query = request.GET.get('search', '').strip()
@@ -67,7 +78,11 @@ def product_list(request):
         'selected_category': category_id,
     }
 
-    return render(request, 'product_list.html', context)
+    return render(
+        request,
+        'product_list.html',
+        context
+    )
 
 
 # --------------------------------------------------
@@ -75,8 +90,16 @@ def product_list(request):
 # --------------------------------------------------
 
 def product_detail(request, pk):
+    """
+    Display details of an available product.
+    """
+
     product = get_object_or_404(
-        Product.objects.select_related('vendor', 'category'),
+        Product.objects.select_related(
+            'vendor',
+            'category',
+            'preferred_rider'
+        ),
         pk=pk,
         is_available=True,
         stock_quantity__gt=0,
@@ -90,6 +113,9 @@ def product_detail(request, pk):
         vendor__status=Vendor.Status.APPROVED
     ).exclude(
         pk=product.pk
+    ).select_related(
+        'vendor',
+        'category'
     )[:4]
 
     context = {
@@ -97,7 +123,11 @@ def product_detail(request, pk):
         'related_products': related_products,
     }
 
-    return render(request, 'product_detail.html', context)
+    return render(
+        request,
+        'product_detail.html',
+        context
+    )
 
 
 # --------------------------------------------------
@@ -106,17 +136,30 @@ def product_detail(request, pk):
 
 @login_required
 def product_create(request):
+    """
+    Allow an approved vendor to add a product.
+
+    The vendor is assigned from the logged-in account.
+    The vendor cannot be selected or changed through POST data.
+    """
+
     vendor = get_approved_vendor(request.user)
 
     if request.method == 'POST':
+
         form = ProductForm(
             request.POST,
-            request.FILES
+            request.FILES,
+            vendor=vendor
         )
 
         if form.is_valid():
+
             product = form.save(commit=False)
+
+            # Always associate the product with the logged-in vendor.
             product.vendor = vendor
+
             product.save()
 
             messages.success(
@@ -128,13 +171,22 @@ def product_create(request):
                 'products:detail',
                 pk=product.pk
             )
+
     else:
-        form = ProductForm()
+
+        form = ProductForm(
+            vendor=vendor
+        )
+
+    context = {
+        'form': form,
+        'vendor': vendor,
+    }
 
     return render(
         request,
         'product_create.html',
-        {'form': form}
+        context
     )
 
 
@@ -144,23 +196,39 @@ def product_create(request):
 
 @login_required
 def product_edit(request, pk):
+    """
+    Allow an approved vendor to edit only their own products.
+    """
+
     vendor = get_approved_vendor(request.user)
 
     product = get_object_or_404(
-        Product,
+        Product.objects.select_related(
+            'vendor',
+            'category',
+            'preferred_rider'
+        ),
         pk=pk,
         vendor=vendor
     )
 
     if request.method == 'POST':
+
         form = ProductForm(
             request.POST,
             request.FILES,
-            instance=product
+            instance=product,
+            vendor=vendor
         )
 
         if form.is_valid():
-            form.save()
+
+            updated_product = form.save(commit=False)
+
+            # Prevent the product from being transferred to another vendor.
+            updated_product.vendor = vendor
+
+            updated_product.save()
 
             messages.success(
                 request,
@@ -169,14 +237,20 @@ def product_edit(request, pk):
 
             return redirect(
                 'products:detail',
-                pk=product.pk
+                pk=updated_product.pk
             )
+
     else:
-        form = ProductForm(instance=product)
+
+        form = ProductForm(
+            instance=product,
+            vendor=vendor
+        )
 
     context = {
         'form': form,
         'product': product,
+        'vendor': vendor,
     }
 
     return render(
@@ -191,6 +265,11 @@ def product_edit(request, pk):
 # --------------------------------------------------
 
 def categories_view(request):
+    """
+    Display product categories and the number of available
+    products belonging to approved vendors.
+    """
+
     categories = ProductCategory.objects.annotate(
         product_count=Count(
             'products',
@@ -206,5 +285,7 @@ def categories_view(request):
     return render(
         request,
         'categories.html',
-        {'categories': categories}
+        {
+            'categories': categories
+        }
     )

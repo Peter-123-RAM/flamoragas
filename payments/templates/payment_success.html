@@ -3,8 +3,14 @@
 
 {% block title %}Payment Status | GASLINK KISII{% endblock %}
 
+
 {% block extra_css %}
 <style>
+
+    /* --------------------------------------------------
+       MAIN CONTAINER
+    -------------------------------------------------- */
+
     .success-wrapper {
         max-width: 750px;
         margin: 45px auto;
@@ -12,13 +18,18 @@
     }
 
     .success-card {
-        background: #fff;
+        background: #ffffff;
         border: 1px solid #e5e7eb;
-        border-radius: 16px;
+        border-radius: 18px;
         padding: 35px;
         text-align: center;
-        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.06);
+        box-shadow: 0 5px 25px rgba(0, 0, 0, 0.06);
     }
+
+
+    /* --------------------------------------------------
+       STATUS ICON
+    -------------------------------------------------- */
 
     .status-icon {
         width: 85px;
@@ -29,6 +40,7 @@
         align-items: center;
         justify-content: center;
         font-size: 40px;
+        font-weight: 700;
     }
 
     .status-success {
@@ -40,6 +52,34 @@
         background: #fef3c7;
         color: #b45309;
     }
+
+    .status-failed {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    .status-icon.loading {
+        animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+        0% {
+            transform: scale(1);
+        }
+
+        50% {
+            transform: scale(1.08);
+        }
+
+        100% {
+            transform: scale(1);
+        }
+    }
+
+
+    /* --------------------------------------------------
+       HEADINGS AND DESCRIPTION
+    -------------------------------------------------- */
 
     .success-card h1 {
         color: #172b4d;
@@ -54,6 +94,11 @@
         line-height: 1.7;
         margin-bottom: 28px;
     }
+
+
+    /* --------------------------------------------------
+       PAYMENT DETAILS
+    -------------------------------------------------- */
 
     .payment-details {
         background: #f8fafc;
@@ -72,6 +117,7 @@
     .detail-row {
         display: flex;
         justify-content: space-between;
+        align-items: center;
         gap: 15px;
         padding: 11px 0;
         border-bottom: 1px solid #e2e8f0;
@@ -93,9 +139,14 @@
     }
 
     .amount {
-        color: #16a34a !important;
+        color: #087443 !important;
         font-size: 19px;
     }
+
+
+    /* --------------------------------------------------
+       STATUS LABELS
+    -------------------------------------------------- */
 
     .status-label {
         display: inline-block;
@@ -115,11 +166,26 @@
         color: #92400e;
     }
 
+    .failed-label {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .reversed-label {
+        background: #f3e8ff;
+        color: #6b21a8;
+    }
+
+
+    /* --------------------------------------------------
+       NOTICES
+    -------------------------------------------------- */
+
     .notice {
         padding: 15px;
         border-radius: 10px;
         font-size: 13px;
-        line-height: 1.6;
+        line-height: 1.7;
         margin-bottom: 25px;
         text-align: left;
     }
@@ -135,6 +201,51 @@
         border: 1px solid #fde68a;
         color: #92400e;
     }
+
+    .failed-notice {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #991b1b;
+    }
+
+
+    /* --------------------------------------------------
+       AUTOMATIC CHECKING INDICATOR
+    -------------------------------------------------- */
+
+    .checking-indicator {
+        display: none;
+        color: #64748b;
+        font-size: 12px;
+        margin-top: 12px;
+    }
+
+    .checking-indicator.visible {
+        display: block;
+    }
+
+    .spinner {
+        display: inline-block;
+        width: 13px;
+        height: 13px;
+        border: 2px solid #bbf7d0;
+        border-top-color: #087443;
+        border-radius: 50%;
+        margin-right: 6px;
+        vertical-align: middle;
+        animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+
+    /* --------------------------------------------------
+       ACTION BUTTONS
+    -------------------------------------------------- */
 
     .action-buttons {
         display: flex;
@@ -154,13 +265,13 @@
     }
 
     .btn-primary {
-        background: #16a34a;
-        color: #fff;
+        background: #087443;
+        color: #ffffff;
     }
 
     .btn-primary:hover {
-        background: #15803d;
-        color: #fff;
+        background: #065c35;
+        color: #ffffff;
     }
 
     .btn-secondary {
@@ -173,9 +284,20 @@
         color: #172b4d;
     }
 
+
+    /* --------------------------------------------------
+       MOBILE RESPONSIVENESS
+    -------------------------------------------------- */
+
     @media (max-width: 600px) {
+
+        .success-wrapper {
+            margin: 20px auto;
+            padding: 12px;
+        }
+
         .success-card {
-            padding: 23px 17px;
+            padding: 25px 17px;
         }
 
         .success-card h1 {
@@ -185,157 +307,333 @@
         .detail-row {
             font-size: 12px;
         }
+
+        .payment-details {
+            padding: 17px;
+        }
+
+        .btn {
+            width: 100%;
+        }
+
+        .action-buttons {
+            flex-direction: column;
+        }
+
     }
+
 </style>
 {% endblock %}
 
 
+
 {% block content %}
+
 <div class="success-wrapper">
 
-    <div class="success-card">
+    <div class="success-card"
+         id="payment-card"
+         data-payment-method="{{ payment.method }}"
+         data-payment-status="{{ payment.status }}"
+         data-status-url="{% url 'payments:payment_status' payment.payment_reference %}">
 
-        {% if payment.status == 'SUCCESS' %}
+        <!-- STATUS ICON -->
 
-            <div class="status-icon status-success">
+        <div
+            id="status-icon"
+            class="status-icon
+            {% if payment.status == 'SUCCESS' %}
+                status-success
+            {% elif payment.status == 'FAILED' or payment.status == 'CANCELLED' or payment.status == 'REVERSED' %}
+                status-failed
+            {% else %}
+                status-pending loading
+            {% endif %}"
+        >
+
+            {% if payment.status == 'SUCCESS' %}
                 ✓
-            </div>
-
-            <h1>Payment Successful!</h1>
-
-            <p class="status-description">
-                Your payment has been confirmed successfully.
-                Thank you for choosing GASLINK KISII.
-            </p>
-
-        {% else %}
-
-            <div class="status-icon status-pending">
+            {% elif payment.status == 'FAILED' or payment.status == 'CANCELLED' or payment.status == 'REVERSED' %}
+                !
+            {% else %}
                 ⏳
-            </div>
-
-            <h1>Payment Awaiting Confirmation</h1>
-
-            <p class="status-description">
-                Your payment arrangement has been recorded.
-                Please check the payment details and follow the instructions below.
-            </p>
-
-        {% endif %}
-
-
-        <!-- PAYMENT DETAILS -->
-        <div class="payment-details">
-
-            <h2>Payment Information</h2>
-
-            <div class="detail-row">
-                <span>Payment Reference</span>
-                <strong>{{ payment.payment_reference }}</strong>
-            </div>
-
-            <div class="detail-row">
-                <span>Order Number</span>
-                <strong>{{ payment.order.order_number }}</strong>
-            </div>
-
-            <div class="detail-row">
-                <span>Payment Method</span>
-                <strong>{{ payment.get_method_display }}</strong>
-            </div>
-
-            <div class="detail-row">
-                <span>Amount</span>
-                <strong class="amount">
-                    KSh {{ payment.amount|floatformat:2 }}
-                </strong>
-            </div>
-
-            {% if payment.phone_number %}
-                <div class="detail-row">
-                    <span>M-Pesa Phone</span>
-                    <strong>{{ payment.phone_number }}</strong>
-                </div>
-            {% endif %}
-
-            {% if payment.mpesa_receipt_number %}
-                <div class="detail-row">
-                    <span>M-Pesa Receipt</span>
-                    <strong>{{ payment.mpesa_receipt_number }}</strong>
-                </div>
-            {% endif %}
-
-            <div class="detail-row">
-                <span>Payment Status</span>
-
-                <strong>
-                    {% if payment.status == 'SUCCESS' %}
-                        <span class="status-label paid-label">
-                            Successful
-                        </span>
-                    {% else %}
-                        <span class="status-label pending-label">
-                            {{ payment.get_status_display }}
-                        </span>
-                    {% endif %}
-                </strong>
-            </div>
-
-            <div class="detail-row">
-                <span>Date Initiated</span>
-                <strong>{{ payment.created_at|date:"d M Y, H:i" }}</strong>
-            </div>
-
-            {% if payment.paid_at %}
-                <div class="detail-row">
-                    <span>Date Paid</span>
-                    <strong>{{ payment.paid_at|date:"d M Y, H:i" }}</strong>
-                </div>
             {% endif %}
 
         </div>
 
 
-        <!-- PAYMENT INSTRUCTIONS -->
-        {% if payment.method == 'COD' %}
+        <!-- MAIN HEADING -->
 
-            <div class="notice pending-notice">
-                <strong>Cash on Delivery:</strong>
-                You will pay the delivery personnel when your LPG order arrives.
-                Keep the exact amount ready where possible. Your payment will
-                only be marked successful after an authorized person confirms
-                collection of the cash.
+        <h1 id="status-heading">
+
+            {% if payment.status == 'SUCCESS' %}
+
+                Payment Successful!
+
+            {% elif payment.status == 'FAILED' %}
+
+                Payment Failed
+
+            {% elif payment.status == 'CANCELLED' %}
+
+                Payment Cancelled
+
+            {% elif payment.status == 'REVERSED' %}
+
+                Payment Reversed
+
+            {% else %}
+
+                Payment Awaiting Confirmation
+
+            {% endif %}
+
+        </h1>
+
+
+        <!-- STATUS DESCRIPTION -->
+
+        <p class="status-description" id="status-description">
+
+            {% if payment.status == 'SUCCESS' %}
+
+                Your payment has been confirmed successfully.
+                Thank you for choosing GASLINK KISII.
+
+            {% elif payment.status == 'FAILED' %}
+
+                Unfortunately, your payment was unsuccessful.
+                Please check the transaction details below.
+
+            {% elif payment.status == 'CANCELLED' %}
+
+                This payment transaction was cancelled.
+
+            {% elif payment.status == 'REVERSED' %}
+
+                This payment transaction has been reversed.
+                Please contact GASLINK KISII for assistance.
+
+            {% else %}
+
+                Your payment request has been received.
+                We are waiting for confirmation from Safaricom.
+
+            {% endif %}
+
+        </p>
+
+
+
+        <!-- PAYMENT DETAILS -->
+
+        <div class="payment-details">
+
+            <h2>Payment Information</h2>
+
+
+            <div class="detail-row">
+                <span>Payment Reference</span>
+
+                <strong>
+                    {{ payment.payment_reference }}
+                </strong>
             </div>
 
-        {% elif payment.status == 'SUCCESS' %}
 
-            <div class="notice success-notice">
-                <strong>Payment Confirmed:</strong>
-                Your M-Pesa payment has been received. Keep your M-Pesa receipt
-                number for future reference.
+            <div class="detail-row">
+                <span>Order Number</span>
+
+                <strong>
+                    {{ payment.order.order_number }}
+                </strong>
             </div>
 
-        {% else %}
 
-            <div class="notice pending-notice">
-                <strong>M-Pesa Confirmation:</strong>
-                Check your phone for the M-Pesa payment prompt and enter your
-                M-Pesa PIN. Your payment status will update after Safaricom
-                confirms the transaction.
+            <div class="detail-row">
+                <span>Payment Method</span>
+
+                <strong>
+                    {{ payment.get_method_display }}
+                </strong>
             </div>
 
-        {% endif %}
+
+            <div class="detail-row">
+                <span>Amount</span>
+
+                <strong class="amount">
+                    KSh {{ payment.amount|floatformat:2 }}
+                </strong>
+            </div>
+
+
+            {% if payment.phone_number %}
+
+                <div class="detail-row">
+                    <span>M-Pesa Phone</span>
+
+                    <strong>
+                        {{ payment.phone_number }}
+                    </strong>
+                </div>
+
+            {% endif %}
+
+
+            <div class="detail-row" id="receipt-row"
+                 {% if not payment.mpesa_receipt_number %}style="display:none;"{% endif %}>
+
+                <span>M-Pesa Receipt</span>
+
+                <strong id="receipt-number">
+                    {{ payment.mpesa_receipt_number|default:"" }}
+                </strong>
+
+            </div>
+
+
+            <div class="detail-row">
+
+                <span>Payment Status</span>
+
+                <strong>
+
+                    <span
+                        id="payment-status-label"
+                        class="status-label
+                        {% if payment.status == 'SUCCESS' %}
+                            paid-label
+                        {% elif payment.status == 'FAILED' or payment.status == 'CANCELLED' %}
+                            failed-label
+                        {% elif payment.status == 'REVERSED' %}
+                            reversed-label
+                        {% else %}
+                            pending-label
+                        {% endif %}"
+                    >
+
+                        {{ payment.get_status_display }}
+
+                    </span>
+
+                </strong>
+
+            </div>
+
+
+            <div class="detail-row">
+
+                <span>Date Initiated</span>
+
+                <strong>
+                    {{ payment.created_at|date:"d M Y, H:i" }}
+                </strong>
+
+            </div>
+
+
+            <div class="detail-row" id="paid-at-row"
+                 {% if not payment.paid_at %}style="display:none;"{% endif %}>
+
+                <span>Date Paid</span>
+
+                <strong id="paid-at-value">
+
+                    {% if payment.paid_at %}
+                        {{ payment.paid_at|date:"d M Y, H:i" }}
+                    {% endif %}
+
+                </strong>
+
+            </div>
+
+        </div>
+
+
+
+        <!-- PAYMENT NOTICE -->
+
+        <div
+            id="payment-notice"
+            class="notice
+            {% if payment.status == 'SUCCESS' %}
+                success-notice
+            {% elif payment.status == 'FAILED' or payment.status == 'CANCELLED' or payment.status == 'REVERSED' %}
+                failed-notice
+            {% else %}
+                pending-notice
+            {% endif %}"
+        >
+
+            <div id="notice-content">
+
+                {% if payment.method == 'COD' %}
+
+                    <strong>Cash on Delivery:</strong>
+
+                    You will pay the delivery personnel when your LPG
+                    order arrives. Your payment will only be marked
+                    successful after an authorized person confirms
+                    collection of the cash.
+
+                {% elif payment.status == 'SUCCESS' %}
+
+                    <strong>Payment Confirmed:</strong>
+
+                    Your M-Pesa payment has been received successfully.
+                    Keep your M-Pesa receipt number for future reference.
+
+                {% elif payment.status == 'FAILED' or payment.status == 'CANCELLED' or payment.status == 'REVERSED' %}
+
+                    <strong>Payment Not Completed:</strong>
+
+                    Please check your M-Pesa transaction and contact
+                    GASLINK KISII if you believe money was deducted.
+
+                {% else %}
+
+                    <strong>M-Pesa Confirmation:</strong>
+
+                    Check your phone for the M-Pesa payment prompt and
+                    enter your M-Pesa PIN. Please keep this page open
+                    while we wait for Safaricom to confirm your payment.
+
+                {% endif %}
+
+            </div>
+
+        </div>
+
+
+        <!-- AUTOMATIC CHECKING INDICATOR -->
+
+        <div class="checking-indicator" id="checking-indicator">
+
+            <span class="spinner"></span>
+
+            Checking payment confirmation...
+
+        </div>
 
 
         <!-- ACTION BUTTONS -->
+
         <div class="action-buttons">
 
-            <a href="{% url 'orders:history' %}" class="btn btn-primary">
+            <a href="{% url 'orders:history' %}"
+               class="btn btn-primary">
+
                 View My Orders
+
             </a>
 
-            <a href="{% url 'payments:history' %}" class="btn btn-secondary">
+
+            <a href="{% url 'payments:history' %}"
+               class="btn btn-secondary">
+
                 Payment History
+
             </a>
 
         </div>
@@ -343,4 +641,292 @@
     </div>
 
 </div>
+
+
+
+<!-- --------------------------------------------------
+     AUTOMATIC M-PESA PAYMENT STATUS CHECKING
+--------------------------------------------------- -->
+
+<script>
+
+document.addEventListener('DOMContentLoaded', function () {
+
+    const paymentCard = document.getElementById('payment-card');
+
+    if (!paymentCard) {
+        return;
+    }
+
+    const paymentMethod = paymentCard.dataset.paymentMethod;
+    const initialStatus = paymentCard.dataset.paymentStatus;
+    const statusUrl = paymentCard.dataset.statusUrl;
+
+    const statusIcon = document.getElementById('status-icon');
+    const statusHeading = document.getElementById('status-heading');
+    const statusDescription = document.getElementById('status-description');
+
+    const statusLabel = document.getElementById('payment-status-label');
+
+    const paymentNotice = document.getElementById('payment-notice');
+    const noticeContent = document.getElementById('notice-content');
+
+    const receiptRow = document.getElementById('receipt-row');
+    const receiptNumber = document.getElementById('receipt-number');
+
+    const paidAtRow = document.getElementById('paid-at-row');
+    const paidAtValue = document.getElementById('paid-at-value');
+
+    const checkingIndicator = document.getElementById('checking-indicator');
+
+
+    // Do not poll Cash on Delivery payments.
+
+    if (paymentMethod !== 'MPESA') {
+        return;
+    }
+
+
+    // Do not poll transactions already in a terminal state.
+
+    if (
+        initialStatus === 'SUCCESS' ||
+        initialStatus === 'FAILED' ||
+        initialStatus === 'CANCELLED' ||
+        initialStatus === 'REVERSED'
+    ) {
+        return;
+    }
+
+
+    let attempts = 0;
+    const maximumAttempts = 40;
+    const pollingInterval = 3000;
+
+    let stopped = false;
+
+
+    checkingIndicator.classList.add('visible');
+
+
+    // --------------------------------------------------
+    // UPDATE PAGE WHEN PAYMENT STATUS CHANGES
+    // --------------------------------------------------
+
+    function updatePaymentStatus(data) {
+
+        const status = data.status;
+
+        if (status === 'SUCCESS' || data.success === true) {
+
+            stopped = true;
+
+            statusIcon.className = 'status-icon status-success';
+            statusIcon.textContent = '✓';
+
+            statusHeading.textContent = 'Payment Successful!';
+
+            statusDescription.textContent =
+                'Your M-Pesa payment has been confirmed successfully. Thank you for choosing GASLINK KISII.';
+
+            statusLabel.className = 'status-label paid-label';
+            statusLabel.textContent = 'Successful';
+
+            paymentNotice.className = 'notice success-notice';
+
+            noticeContent.textContent =
+                'Payment Confirmed: Your M-Pesa payment has been received successfully. Keep your M-Pesa receipt number for future reference.';
+
+            if (data.receipt) {
+
+                receiptNumber.textContent = data.receipt;
+                receiptRow.style.display = 'flex';
+
+            }
+
+            if (data.paid_at) {
+
+                paidAtValue.textContent = data.paid_at;
+                paidAtRow.style.display = 'flex';
+
+            }
+
+            checkingIndicator.classList.remove('visible');
+
+            return;
+        }
+
+
+        // --------------------------------------------------
+        // FAILED, CANCELLED OR REVERSED
+        // --------------------------------------------------
+
+        if (
+            status === 'FAILED' ||
+            status === 'CANCELLED' ||
+            status === 'REVERSED' ||
+            data.failed === true
+        ) {
+
+            stopped = true;
+
+            statusIcon.className = 'status-icon status-failed';
+            statusIcon.textContent = '!';
+
+            if (status === 'CANCELLED') {
+
+                statusHeading.textContent = 'Payment Cancelled';
+
+                statusLabel.textContent = 'Cancelled';
+
+            } else if (status === 'REVERSED') {
+
+                statusHeading.textContent = 'Payment Reversed';
+
+                statusLabel.textContent = 'Reversed';
+
+            } else {
+
+                statusHeading.textContent = 'Payment Failed';
+
+                statusLabel.textContent = 'Failed';
+
+            }
+
+            statusDescription.textContent =
+                data.result_description ||
+                data.message ||
+                'Your M-Pesa transaction was not completed.';
+
+            statusLabel.className = 'status-label failed-label';
+
+            paymentNotice.className = 'notice failed-notice';
+
+            noticeContent.textContent =
+                'Payment Not Completed: Please check your M-Pesa transaction. If money was deducted, contact GASLINK KISII with your payment reference before attempting another payment.';
+
+            checkingIndicator.classList.remove('visible');
+
+            return;
+        }
+
+
+        // --------------------------------------------------
+        // STILL WAITING FOR CONFIRMATION
+        // --------------------------------------------------
+
+        statusIcon.className = 'status-icon status-pending loading';
+        statusIcon.textContent = '⏳';
+
+        statusHeading.textContent = 'Payment Awaiting Confirmation';
+
+        statusLabel.className = 'status-label pending-label';
+        statusLabel.textContent = 'Pending Confirmation';
+
+    }
+
+
+    // --------------------------------------------------
+    // CHECK PAYMENT STATUS FROM DJANGO
+    // --------------------------------------------------
+
+    async function checkPaymentStatus() {
+
+        if (stopped) {
+            return;
+        }
+
+        attempts++;
+
+        try {
+
+            const response = await fetch(statusUrl, {
+
+                method: 'GET',
+
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+
+                credentials: 'same-origin',
+                cache: 'no-store'
+
+            });
+
+
+            if (!response.ok) {
+
+                throw new Error(
+                    'Payment status request failed: ' + response.status
+                );
+
+            }
+
+
+            const data = await response.json();
+
+            updatePaymentStatus(data);
+
+
+            if (stopped) {
+                return;
+            }
+
+
+        } catch (error) {
+
+            console.error(
+                'Payment status checking error:',
+                error
+            );
+
+        }
+
+
+        // --------------------------------------------------
+        // STOP AFTER TWO MINUTES
+        // --------------------------------------------------
+
+        if (attempts >= maximumAttempts && !stopped) {
+
+            stopped = true;
+
+            checkingIndicator.classList.remove('visible');
+
+            statusDescription.textContent =
+                'Your payment is still awaiting confirmation. Please check your M-Pesa messages. You can return to your payment history later to check the latest status.';
+
+            paymentNotice.className = 'notice pending-notice';
+
+            noticeContent.textContent =
+                'Confirmation is taking longer than expected. Do not make another payment until you have checked whether the first transaction was completed.';
+
+            return;
+
+        }
+
+
+        // Continue checking every three seconds.
+
+        if (!stopped) {
+
+            setTimeout(
+                checkPaymentStatus,
+                pollingInterval
+            );
+
+        }
+
+    }
+
+
+    // Start the first status check.
+
+    checkPaymentStatus();
+
+});
+
+</script>
+
 {% endblock %}

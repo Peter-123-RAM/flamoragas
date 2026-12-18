@@ -6,6 +6,7 @@ Development configuration with Safaricom Daraja M-Pesa integration.
 """
 
 import os
+import logging
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -18,14 +19,16 @@ from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Load environment variables from the project root .env file.
 load_dotenv(BASE_DIR / '.env', override=True)
 
 
 def env_bool(name, default=False):
     """Read a boolean environment variable."""
-    return os.getenv(name, str(default)).strip().lower() in (
-        'true', '1', 'yes', 'on'
-    )
+    return os.getenv(
+        name,
+        str(default)
+    ).strip().lower() in ('true', '1', 'yes', 'on')
 
 
 def env_list(name, default=''):
@@ -60,14 +63,20 @@ ALLOWED_HOSTS = env_list(
     'localhost,127.0.0.1'
 )
 
-# Add the active ngrok hostname automatically.
+
+# =========================================================
+# NGROK CONFIGURATION
+# =========================================================
+
 NGROK_DOMAIN = os.getenv(
     'NGROK_DOMAIN',
     ''
 ).strip()
 
 if NGROK_DOMAIN:
-    NGROK_DOMAIN = NGROK_DOMAIN.replace('https://', '').rstrip('/')
+    NGROK_DOMAIN = NGROK_DOMAIN.replace(
+        'https://', ''
+    ).rstrip('/')
 
     if '/' in NGROK_DOMAIN:
         raise ImproperlyConfigured(
@@ -78,7 +87,10 @@ if NGROK_DOMAIN:
         ALLOWED_HOSTS.append(NGROK_DOMAIN)
 
 
-# Trusted HTTPS origins for Django CSRF protection.
+# =========================================================
+# CSRF TRUSTED ORIGINS
+# =========================================================
+
 CSRF_TRUSTED_ORIGINS = env_list(
     'CSRF_TRUSTED_ORIGINS'
 )
@@ -109,7 +121,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
 
-    # GASLINK applications
+    # GASLINK KISII applications
     'accounts',
     'deliveries',
     'orders',
@@ -258,7 +270,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 # =========================================================
-# GASLINK KISII - SAFARICOM DARAJA MPESA
+# GASLINK KISII - SAFARICOM DARAJA M-PESA
 # =========================================================
 
 # Supported environments:
@@ -269,7 +281,6 @@ MPESA_ENVIRONMENT = os.getenv(
     'MPESA_ENVIRONMENT',
     'sandbox'
 ).strip().lower()
-
 
 if MPESA_ENVIRONMENT not in ('sandbox', 'production'):
     raise ImproperlyConfigured(
@@ -308,13 +319,21 @@ MPESA_PASSKEY = os.getenv(
 
 
 # ---------------------------------------------------------
-# STK PUSH TRANSACTION TYPE
+# STK PUSH TRANSACTION CONFIGURATION
 # ---------------------------------------------------------
 
 MPESA_TRANSACTION_TYPE = os.getenv(
     'MPESA_TRANSACTION_TYPE',
     'CustomerPayBillOnline'
 ).strip()
+
+if MPESA_TRANSACTION_TYPE not in (
+    'CustomerPayBillOnline',
+    'CustomerBuyGoodsOnline'
+):
+    raise ImproperlyConfigured(
+        'Invalid MPESA_TRANSACTION_TYPE.'
+    )
 
 
 # ---------------------------------------------------------
@@ -325,6 +344,36 @@ MPESA_CALLBACK_URL = os.getenv(
     'MPESA_CALLBACK_URL',
     ''
 ).strip()
+
+if not MPESA_CALLBACK_URL:
+    raise ImproperlyConfigured(
+        'MPESA_CALLBACK_URL is missing from your .env file.'
+    )
+
+if not MPESA_CALLBACK_URL.startswith('https://'):
+    raise ImproperlyConfigured(
+        'MPESA_CALLBACK_URL must use HTTPS.'
+    )
+
+
+# ---------------------------------------------------------
+# PHONE NUMBER CONFIGURATION
+# ---------------------------------------------------------
+
+MPESA_COUNTRY_CODE = os.getenv(
+    'MPESA_COUNTRY_CODE',
+    '254'
+).strip()
+
+MPESA_PHONE_FORMAT = os.getenv(
+    'MPESA_PHONE_FORMAT',
+    'E164'
+).strip().upper()
+
+if MPESA_PHONE_FORMAT != 'E164':
+    raise ImproperlyConfigured(
+        'MPESA_PHONE_FORMAT must be E164.'
+    )
 
 
 # ---------------------------------------------------------
@@ -339,9 +388,8 @@ MPESA_READ_TIMEOUT = int(
     os.getenv('MPESA_READ_TIMEOUT', '30')
 )
 
-# Compatibility with existing views that use this setting.
+# Compatibility with existing payment views.
 MPESA_REQUEST_TIMEOUT = MPESA_READ_TIMEOUT
-
 
 if MPESA_CONNECT_TIMEOUT <= 0 or MPESA_READ_TIMEOUT <= 0:
     raise ImproperlyConfigured(
@@ -350,28 +398,36 @@ if MPESA_CONNECT_TIMEOUT <= 0 or MPESA_READ_TIMEOUT <= 0:
 
 
 # ---------------------------------------------------------
-# BASIC MPESA CONFIGURATION VALIDATION
+# M-PESA DEBUGGING
 # ---------------------------------------------------------
 
-if MPESA_CALLBACK_URL and not MPESA_CALLBACK_URL.startswith('https://'):
+MPESA_DEBUG = env_bool(
+    'MPESA_DEBUG',
+    False
+)
+
+
+# ---------------------------------------------------------
+# BASIC CREDENTIAL VALIDATION
+# ---------------------------------------------------------
+
+if not all([
+    MPESA_CONSUMER_KEY,
+    MPESA_CONSUMER_SECRET,
+    MPESA_SHORTCODE,
+    MPESA_PASSKEY,
+]):
     raise ImproperlyConfigured(
-        'MPESA_CALLBACK_URL must use HTTPS.'
+        'M-Pesa credentials are incomplete. '
+        'Check your project .env file.'
     )
 
 
-if MPESA_TRANSACTION_TYPE not in (
-    'CustomerPayBillOnline',
-    'CustomerBuyGoodsOnline'
-):
-    raise ImproperlyConfigured(
-        'Invalid MPESA_TRANSACTION_TYPE.'
-    )
-
-
-# Log the selected environment without exposing credentials.
-import logging
+# =========================================================
+# LOGGING
+# =========================================================
 
 logging.getLogger(__name__).info(
-    'GASLINK M-Pesa environment: %s',
+    'GASLINK KISII M-Pesa environment: %s',
     MPESA_ENVIRONMENT
 )

@@ -6,8 +6,9 @@
 {% block extra_css %}
 <style>
     .product-form-wrapper {
-        max-width: 850px;
-        margin: 30px auto;
+        max-width: 900px;
+        margin: 35px auto;
+        padding: 0 15px;
     }
 
     .form-heading {
@@ -17,10 +18,12 @@
     .form-heading h1 {
         color: #087443;
         margin-bottom: 8px;
+        font-size: 28px;
     }
 
     .form-heading p {
         color: #64748b;
+        line-height: 1.6;
     }
 
     .product-form-card {
@@ -32,11 +35,42 @@
 
     .product-form-card h2 {
         color: #087443;
-        margin-bottom: 20px;
+        margin-bottom: 8px;
+        font-size: 21px;
+    }
+
+    .section-description {
+        color: #64748b;
+        font-size: 14px;
+        margin-bottom: 25px;
+        line-height: 1.6;
+    }
+
+    .form-section {
+        margin-bottom: 30px;
+    }
+
+    .form-section-title {
+        color: #087443;
+        font-size: 17px;
+        font-weight: 700;
+        margin-bottom: 18px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 20px;
     }
 
     .form-group {
         margin-bottom: 20px;
+    }
+
+    .form-group.full-width {
+        grid-column: 1 / -1;
     }
 
     .form-group label {
@@ -55,6 +89,13 @@
         border-radius: 8px;
         font-size: 15px;
         box-sizing: border-box;
+        background: white;
+        color: #334155;
+    }
+
+    .form-group textarea {
+        min-height: 120px;
+        resize: vertical;
     }
 
     .form-group input:focus,
@@ -70,6 +111,7 @@
         color: #64748b;
         font-size: 13px;
         margin-top: 6px;
+        line-height: 1.5;
     }
 
     .field-error {
@@ -80,10 +122,34 @@
 
     .error-summary {
         background: #fef2f2;
+        border: 1px solid #fecaca;
         color: #b91c1c;
-        padding: 12px 15px;
+        padding: 13px 15px;
         border-radius: 8px;
         margin-bottom: 20px;
+        line-height: 1.5;
+    }
+
+    .category-notice {
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        color: #9a3412;
+        padding: 13px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .rider-notice {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1e40af;
+        padding: 14px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 14px;
+        line-height: 1.6;
     }
 
     .form-actions {
@@ -91,20 +157,28 @@
         gap: 12px;
         flex-wrap: wrap;
         margin-top: 25px;
+        padding-top: 20px;
+        border-top: 1px solid #e2e8f0;
     }
 
     .btn-submit {
         background: #087443;
         color: white;
         border: none;
-        padding: 13px 22px;
+        padding: 13px 24px;
         border-radius: 8px;
         font-weight: 600;
         cursor: pointer;
+        font-size: 15px;
     }
 
     .btn-submit:hover {
         background: #065c35;
+    }
+
+    .btn-submit:disabled {
+        background: #94a3b8;
+        cursor: not-allowed;
     }
 
     .btn-cancel {
@@ -123,17 +197,42 @@
         background: #f1f5f9;
     }
 
-    .category-notice {
-        background: #fff7ed;
-        border: 1px solid #fed7aa;
-        color: #9a3412;
-        padding: 13px;
-        border-radius: 8px;
-        margin-bottom: 20px;
-        font-size: 14px;
+    .required-note {
+        color: #64748b;
+        font-size: 13px;
+        margin-top: 15px;
+    }
+
+    @media (max-width: 650px) {
+        .product-form-card {
+            padding: 20px;
+        }
+
+        .form-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .form-group.full-width {
+            grid-column: auto;
+        }
+
+        .form-heading h1 {
+            font-size: 24px;
+        }
+
+        .form-actions {
+            flex-direction: column;
+        }
+
+        .btn-submit,
+        .btn-cancel {
+            width: 100%;
+            box-sizing: border-box;
+        }
     }
 </style>
 {% endblock %}
+
 
 {% block content %}
 
@@ -141,62 +240,299 @@
 
     <div class="form-heading">
         <h1>Add New Product</h1>
-        <p>List your LPG products for customers to discover on GASLINK KISII.</p>
+
+        <p>
+            List your LPG products for customers to discover and order
+            on GASLINK KISII.
+        </p>
     </div>
+
 
     <div class="product-form-card">
 
         <h2>Product Information</h2>
 
+        <p class="section-description">
+            Provide accurate product details, pricing, stock information
+            and your preferred delivery rider.
+        </p>
+
+
         {% if form.errors %}
             <div class="error-summary">
-                Please correct the errors below before submitting your product.
+                <strong>There are some errors in your form.</strong>
+                Please review the highlighted fields and correct them
+                before submitting your product.
             </div>
         {% endif %}
 
+
         {% if form.category.field.queryset.count == 0 %}
             <div class="category-notice">
-                No product categories are currently available.
+                <strong>No product categories are available.</strong>
                 Please contact the administrator to add product categories
                 before listing your product.
             </div>
         {% endif %}
 
+
+        {% if form.preferred_rider.field.queryset.count == 0 %}
+            <div class="rider-notice">
+                <strong>No active delivery riders are currently available.</strong>
+                Please contact the administrator to register or activate
+                delivery riders before listing your product.
+            </div>
+        {% else %}
+            <div class="rider-notice">
+                <strong>Delivery rider assignment:</strong>
+                Select the rider who will preferably handle deliveries
+                for this product. This will be used as the default rider
+                when customers place orders.
+            </div>
+        {% endif %}
+
+
         <form method="POST" enctype="multipart/form-data">
 
             {% csrf_token %}
 
-            {% for field in form %}
-                <div class="form-group">
 
-                    <label for="{{ field.id_for_label }}">
-                        {{ field.label }}
+            <!-- PRODUCT DETAILS -->
 
-                        {% if field.field.required %}
-                            <span style="color: #dc2626;">*</span>
+            <div class="form-section">
+
+                <h3 class="form-section-title">
+                    Basic Product Details
+                </h3>
+
+                <div class="form-grid">
+
+                    {% for field in form %}
+                        {% if field.name == 'name' or field.name == 'category' or field.name == 'product_type' or field.name == 'brand' or field.name == 'cylinder_size' or field.name == 'description' %}
+
+                            <div class="form-group {% if field.name == 'description' %}full-width{% endif %}">
+
+                                <label for="{{ field.id_for_label }}">
+                                    {{ field.label }}
+
+                                    {% if field.field.required %}
+                                        <span style="color: #dc2626;">*</span>
+                                    {% endif %}
+                                </label>
+
+                                {{ field }}
+
+                                {% if field.help_text %}
+                                    <small class="form-help">
+                                        {{ field.help_text }}
+                                    </small>
+                                {% endif %}
+
+                                {% for error in field.errors %}
+                                    <div class="field-error">
+                                        {{ error }}
+                                    </div>
+                                {% endfor %}
+
+                            </div>
+
                         {% endif %}
-                    </label>
-
-                    {{ field }}
-
-                    {% if field.help_text %}
-                        <small class="form-help">
-                            {{ field.help_text }}
-                        </small>
-                    {% endif %}
-
-                    {% for error in field.errors %}
-                        <div class="field-error">
-                            {{ error }}
-                        </div>
                     {% endfor %}
 
                 </div>
-            {% endfor %}
+
+            </div>
+
+
+            <!-- PRICING AND STOCK -->
+
+            <div class="form-section">
+
+                <h3 class="form-section-title">
+                    Pricing and Stock
+                </h3>
+
+                <div class="form-grid">
+
+                    {% for field in form %}
+                        {% if field.name == 'price' or field.name == 'stock_quantity' %}
+
+                            <div class="form-group">
+
+                                <label for="{{ field.id_for_label }}">
+                                    {{ field.label }}
+
+                                    {% if field.field.required %}
+                                        <span style="color: #dc2626;">*</span>
+                                    {% endif %}
+                                </label>
+
+                                {{ field }}
+
+                                {% if field.help_text %}
+                                    <small class="form-help">
+                                        {{ field.help_text }}
+                                    </small>
+                                {% endif %}
+
+                                {% for error in field.errors %}
+                                    <div class="field-error">
+                                        {{ error }}
+                                    </div>
+                                {% endfor %}
+
+                            </div>
+
+                        {% endif %}
+                    {% endfor %}
+
+                </div>
+
+            </div>
+
+
+            <!-- PRODUCT IMAGE -->
+
+            <div class="form-section">
+
+                <h3 class="form-section-title">
+                    Product Image
+                </h3>
+
+                {% for field in form %}
+                    {% if field.name == 'image' %}
+
+                        <div class="form-group">
+
+                            <label for="{{ field.id_for_label }}">
+                                {{ field.label }}
+
+                                {% if field.field.required %}
+                                    <span style="color: #dc2626;">*</span>
+                                {% endif %}
+                            </label>
+
+                            {{ field }}
+
+                            {% if field.help_text %}
+                                <small class="form-help">
+                                    {{ field.help_text }}
+                                </small>
+                            {% endif %}
+
+                            {% for error in field.errors %}
+                                <div class="field-error">
+                                    {{ error }}
+                                </div>
+                            {% endfor %}
+
+                        </div>
+
+                    {% endif %}
+                {% endfor %}
+
+            </div>
+
+
+            <!-- PREFERRED DELIVERY RIDER -->
+
+            <div class="form-section">
+
+                <h3 class="form-section-title">
+                    Delivery Assignment
+                </h3>
+
+                {% for field in form %}
+                    {% if field.name == 'preferred_rider' %}
+
+                        <div class="form-group">
+
+                            <label for="{{ field.id_for_label }}">
+                                {{ field.label }}
+
+                                {% if field.field.required %}
+                                    <span style="color: #dc2626;">*</span>
+                                {% endif %}
+                            </label>
+
+                            {{ field }}
+
+                            {% if field.help_text %}
+                                <small class="form-help">
+                                    {{ field.help_text }}
+                                </small>
+                            {% endif %}
+
+                            {% for error in field.errors %}
+                                <div class="field-error">
+                                    {{ error }}
+                                </div>
+                            {% endfor %}
+
+                        </div>
+
+                    {% endif %}
+                {% endfor %}
+
+            </div>
+
+
+            <!-- AVAILABILITY -->
+
+            <div class="form-section">
+
+                <h3 class="form-section-title">
+                    Product Availability
+                </h3>
+
+                {% for field in form %}
+                    {% if field.name == 'is_available' %}
+
+                        <div class="form-group">
+
+                            <label for="{{ field.id_for_label }}">
+                                {{ field.label }}
+                            </label>
+
+                            {{ field }}
+
+                            {% if field.help_text %}
+                                <small class="form-help">
+                                    {{ field.help_text }}
+                                </small>
+                            {% endif %}
+
+                            {% for error in field.errors %}
+                                <div class="field-error">
+                                    {{ error }}
+                                </div>
+                            {% endfor %}
+
+                        </div>
+
+                    {% endif %}
+                {% endfor %}
+
+            </div>
+
+
+            <p class="required-note">
+                Fields marked with <span style="color: #dc2626;">*</span>
+                are required.
+            </p>
+
+
+            <!-- FORM ACTIONS -->
 
             <div class="form-actions">
 
-                <button type="submit" class="btn-submit">
+                <button
+                    type="submit"
+                    class="btn-submit"
+                    {% if form.category.field.queryset.count == 0 or form.preferred_rider.field.queryset.count == 0 %}
+                        disabled
+                    {% endif %}
+                >
                     Add Product
                 </button>
 
