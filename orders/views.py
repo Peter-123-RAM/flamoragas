@@ -1,4 +1,6 @@
 
+import logging
+
 from collections import defaultdict
 from decimal import Decimal
 
@@ -6,7 +8,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -17,16 +19,15 @@ from vendors.models import Vendor
 from .forms import CheckoutForm
 from .models import Order, OrderItem
 
-
 User = get_user_model()
 
+logger = logging.getLogger(__name__)
 
 # =========================================================
 # CART CONFIGURATION
 # =========================================================
 
 CART_SESSION_ID = 'gaslink_cart'
-
 
 # =========================================================
 # CART HELPERS
@@ -38,7 +39,6 @@ def get_cart(request):
     cart = request.session.get(CART_SESSION_ID, {})
 
     return cart if isinstance(cart, dict) else {}
-
 
 def get_cart_products(cart):
     """
@@ -95,13 +95,10 @@ def get_cart_products(cart):
         }
 
         cart_items.append(item)
-
         vendor_groups[product.vendor].append(item)
-
         subtotal += line_total
 
     return cart_items, vendor_groups, subtotal
-
 
 # =========================================================
 # SHOPPING CART
@@ -140,7 +137,6 @@ def cart_view(request):
     }
 
     return render(request, 'cart.html', context)
-
 
 # =========================================================
 # ADD PRODUCT TO CART
@@ -208,7 +204,6 @@ def add_to_cart(request, product_id):
 
     return redirect('orders:cart')
 
-
 # =========================================================
 # UPDATE CART
 # =========================================================
@@ -275,7 +270,6 @@ def update_cart(request, product_id):
 
     return redirect('orders:cart')
 
-
 # =========================================================
 # REMOVE PRODUCT FROM CART
 # =========================================================
@@ -300,7 +294,6 @@ def remove_from_cart(request, product_id):
         )
 
     return redirect('orders:cart')
-
 
 # =========================================================
 # CHECKOUT HELPERS
@@ -329,8 +322,7 @@ def get_checkout_order_data(form):
 
     order_field_names = {
         field.name
-        for field in Order._meta.get_fields()
-        if hasattr(field, 'name')
+        for field in Order._meta.concrete_fields
     }
 
     for coordinate_field in (
@@ -346,7 +338,6 @@ def get_checkout_order_data(form):
 
     return order_data
 
-
 def get_selected_rider(form, vendor):
     """
     Retrieve the rider selected for a particular vendor.
@@ -361,6 +352,186 @@ def get_selected_rider(form, vendor):
 
     return form.cleaned_data.get(field_name)
 
+def validate_selected_rider(rider):
+    """
+    Recheck the rider against the database.
+
+    This prevents assigning an inactive account or an account
+    whose role is no longer RIDER.
+    """
+
+    if rider is None:
+        raise ValidationError(
+            'Please select a delivery rider.'
+        )
+
+    try:
+        verified_rider = User.objects.select_for_update().get(
+            pk=rider.pk,
+            role='RIDER',
+            is_active=True
+        )
+
+    except User.DoesNotExist:
+        raise ValidationError(
+            'The selected rider is no longer available. '
+            'Please select another active GASLINK rider.'
+        )
+
+    return verified_rider
+
+# =========================================================
+# PAID ORDER DELIVERY ACTIVATION
+# =========================================================
+
+def activate_paid_delivery(order):
+    """
+    Activate a rider delivery after successful payment.
+
+    This function is called by the payment callback after
+    payment verification has succeeded.
+
+    It does not mark an order as paid. Payment processing
+    remains responsible for verifying and updating payment
+    information before calling this function.
+    """
+
+    from deliveries.models import Delivery
+
+    try:
+
+        with transaction.atomic():
+
+            # Obtain the latest locked order record.
+            locked_order = Order.objects.select_for_update().get(
+                pk=order.pk
+            )
+
+            # Never activate delivery before confirmed payment.
+            if locked_order.payment_status != Order.PaymentStatus.PAID:
+
+                logger.warning(
+                    'Delivery activation skipped for order %s: '
+                    'order is not marked as paid.',
+                    locked_order.pk
+                )
+
+                return False
+
+            # Vendor-managed deliveries do not require a GASLINK rider.
+            if locked_order.delivery_method != Order.DeliveryMethod.RIDER:
+
+                logger.info(
+                    'Delivery activation skipped for order %s: '
+                    'delivery is managed by the vendor.',
+                    locked_order.pk
+                )
+
+                return False
+
+            # Lock the delivery associated with this order.
+            try:
+
+                delivery = Delivery.objects.select_for_update().get(
+                    order=locked_order
+                )
+
+            except Delivery.DoesNotExist:
+
+                logger.error(
+                    'Delivery activation failed for order %s: '
+                    'no delivery record exists.',
+                    locked_order.pk
+                )
+
+                return False
+
+            # Do not activate an already assigned delivery twice.
+            if delivery.status == Delivery.Status.ASSIGNED:
+
+                logger.info(
+                    'Delivery %s for order %s is already assigned.',
+                    delivery.pk,
+                    locked_order.pk
+                )
+
+                return True
+
+            # Only pending deliveries can be activated.
+            if delivery.status != Delivery.Status.PENDING:
+
+                logger.warning(
+                    'Delivery activation skipped for order %s: '
+                    'unexpected delivery status %s.',
+                    locked_order.pk,
+                    delivery.status
+                )
+
+                return False
+
+            # Checkout must already have saved the selected rider.
+            selected_rider = delivery.rider
+
+            if selected_rider is None:
+
+                logger.error(
+                    'Delivery activation failed for order %s: '
+                    'no rider was selected during checkout.',
+                    locked_order.pk
+                )
+
+                return False
+
+            # Verify the rider is still eligible.
+            try:
+
+                selected_rider = User.objects.get(
+                    pk=selected_rider.pk,
+                    role='RIDER',
+                    is_active=True
+                )
+
+            except User.DoesNotExist:
+
+                logger.error(
+                    'Delivery activation failed for order %s: '
+                    'selected rider is inactive or no longer a rider.',
+                    locked_order.pk
+                )
+
+                return False
+
+            # Use the existing Delivery model assignment workflow.
+            delivery.assign_rider(selected_rider)
+
+            logger.info(
+                'Delivery %s successfully activated for order %s. '
+                'Assigned rider: %s.',
+                delivery.pk,
+                locked_order.pk,
+                selected_rider.username
+            )
+
+            return True
+
+    except (ValidationError, IntegrityError):
+
+        logger.exception(
+            'Delivery activation encountered a validation or '
+            'database error for order %s.',
+            order.pk
+        )
+
+        return False
+
+    except Exception:
+
+        logger.exception(
+            'Unexpected error while activating delivery for order %s.',
+            order.pk
+        )
+
+        return False
 
 # =========================================================
 # CHECKOUT
@@ -394,7 +565,6 @@ def checkout(request):
 
         return redirect('orders:cart')
 
-    # Convert vendor groups to a normal dictionary.
     vendor_groups = dict(vendor_groups)
 
     initial_data = {
@@ -443,8 +613,6 @@ def checkout(request):
 
         try:
 
-            # Import Delivery locally to avoid unnecessary
-            # model-import dependencies during app loading.
             from deliveries.models import Delivery
 
             with transaction.atomic():
@@ -463,6 +631,7 @@ def checkout(request):
                     .select_for_update()
                     .filter(id__in=product_ids)
                     .select_related('vendor')
+                    .order_by('id')
                 )
 
                 locked_map = {
@@ -486,7 +655,8 @@ def checkout(request):
                     if not product:
 
                         raise ValidationError(
-                            'One or more products no longer exist.'
+                            'One or more products no longer exist. '
+                            'Please review your cart.'
                         )
 
                     if (
@@ -498,10 +668,13 @@ def checkout(request):
                             f'{product.name} is no longer available.'
                         )
 
-                    if (
-                        quantity < 1
-                        or quantity > product.stock_quantity
-                    ):
+                    if quantity < 1:
+
+                        raise ValidationError(
+                            f'Invalid quantity for {product.name}.'
+                        )
+
+                    if quantity > product.stock_quantity:
 
                         raise ValidationError(
                             f'Insufficient stock for {product.name}. '
@@ -546,7 +719,10 @@ def checkout(request):
 
                     vendor = items[0][0].vendor
 
-                    # Calculate this vendor's subtotal.
+                    # -------------------------------------
+                    # CALCULATE VENDOR SUBTOTAL
+                    # -------------------------------------
+
                     order_subtotal = sum(
                         (
                             product.price * quantity
@@ -571,33 +747,16 @@ def checkout(request):
 
                     selected_rider = None
 
-                    if delivery_method == 'RIDER':
+                    if delivery_method == Order.DeliveryMethod.RIDER:
 
                         selected_rider = get_selected_rider(
                             form,
                             vendor
                         )
 
-                        if not selected_rider:
-
-                            raise ValidationError(
-                                f'Please select a delivery rider '
-                                f'for {vendor.business_name}.'
-                            )
-
-                        # Confirm the rider is still active.
-                        # This also protects against an account
-                        # being deactivated after form validation.
-                        if (
-                            selected_rider.role != 'RIDER'
-                            or not selected_rider.is_active
-                        ):
-
-                            raise ValidationError(
-                                f'The selected rider for '
-                                f'{vendor.business_name} is no longer available. '
-                                f'Please select another rider.'
-                            )
+                        selected_rider = validate_selected_rider(
+                            selected_rider
+                        )
 
                     # -------------------------------------
                     # CREATE ORDER
@@ -616,39 +775,23 @@ def checkout(request):
                     # CREATE DELIVERY
                     # -------------------------------------
 
-                    # The rider is stored now, but the delivery
-                    # remains PENDING until successful payment.
-                    #
-                    # Delivery.assign_rider() will be called
-                    # after payment confirmation.
-
                     delivery = Delivery(
                         order=order,
-
                         rider=selected_rider,
-
                         status=Delivery.Status.PENDING,
-
                         recipient_name=order.recipient_name,
-
                         delivery_phone=order.delivery_phone,
-
                         delivery_address=order.delivery_address,
-
                         delivery_town=order.delivery_town,
-
                         delivery_latitude=form.cleaned_data.get(
                             'delivery_latitude'
                         ),
-
                         delivery_longitude=form.cleaned_data.get(
                             'delivery_longitude'
                         ),
                     )
 
-                    # Validate delivery data before saving.
                     delivery.full_clean()
-
                     delivery.save()
 
                     # -------------------------------------
@@ -687,8 +830,6 @@ def checkout(request):
             # TRANSACTION COMPLETED SUCCESSFULLY
             # -------------------------------------------------
 
-            # Clear the cart only after all vendor orders,
-            # deliveries and order items have been saved.
             request.session[CART_SESSION_ID] = {}
 
             request.session[
@@ -706,7 +847,6 @@ def checkout(request):
                 'Please complete your payment.'
             )
 
-            # One vendor: proceed directly to payment.
             if len(created_orders) == 1:
 
                 return redirect(
@@ -714,7 +854,6 @@ def checkout(request):
                     order_id=created_orders[0].id
                 )
 
-            # Multiple vendors: show all created orders.
             return redirect('orders:success')
 
         except ValidationError as error:
@@ -742,7 +881,6 @@ def checkout(request):
         'checkout.html',
         context
     )
-
 
 # =========================================================
 # ORDER SUCCESS
@@ -811,7 +949,6 @@ def order_success(request):
         context
     )
 
-
 # =========================================================
 # CUSTOMER ORDER HISTORY
 # =========================================================
@@ -836,7 +973,6 @@ def order_list(request):
             'orders': orders,
         }
     )
-
 
 # =========================================================
 # CUSTOMER ORDER DETAIL
@@ -868,7 +1004,6 @@ def order_detail(request, pk):
         'order_detail.html',
         context
     )
-
 
 # =========================================================
 # VENDOR ORDER HISTORY
@@ -909,7 +1044,6 @@ def vendor_order_list(request):
         'order_list.html',
         context
     )
-
 
 # =========================================================
 # VENDOR ORDER DETAIL

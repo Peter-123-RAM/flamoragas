@@ -29,6 +29,7 @@ def is_admin(user):
 
 
 def admin_required(view_func):
+
     @wraps(view_func)
     @login_required
     def wrapper(request, *args, **kwargs):
@@ -44,6 +45,7 @@ def admin_required(view_func):
 
 
 def rider_required(view_func):
+
     @wraps(view_func)
     @login_required
     def wrapper(request, *args, **kwargs):
@@ -77,15 +79,32 @@ def show_validation_error(request, error):
 
 def rider_can_view_delivery(delivery, user):
     """
-    A rider can only view a delivery after payment has
-    activated it and its status is no longer PENDING.
+    A rider can view deliveries selected for their account,
+    including pending deliveries awaiting payment activation.
+
+    Viewing a pending delivery does not permit the rider
+    to collect or progress it.
     """
 
     return (
-        delivery.rider_id == user.id
-        and user.role == User.Role.RIDER
+        user.is_authenticated
         and user.is_active
-        and delivery.status != Delivery.Status.PENDING
+        and user.role == User.Role.RIDER
+        and delivery.rider_id == user.pk
+    )
+
+
+def get_delivery_queryset():
+    """Return deliveries with the related data used by the pages."""
+
+    return Delivery.objects.select_related(
+        'order',
+        'order__customer',
+        'order__vendor',
+        'order__vendor__owner',
+        'rider'
+    ).prefetch_related(
+        'order__items'
     )
 
 
@@ -96,19 +115,12 @@ def get_delivery_for_user(pk, user):
     """
 
     delivery = get_object_or_404(
-        Delivery.objects.select_related(
-            'order',
-            'order__customer',
-            'order__vendor',
-            'rider'
-        ).prefetch_related(
-            'order__items'
-        ),
+        get_delivery_queryset(),
         pk=pk
     )
 
     is_customer = (
-        delivery.order.customer_id == user.id
+        delivery.order.customer_id == user.pk
     )
 
     is_rider = rider_can_view_delivery(
@@ -117,7 +129,7 @@ def get_delivery_for_user(pk, user):
     )
 
     is_vendor = (
-        delivery.order.vendor.owner_id == user.id
+        delivery.order.vendor.owner_id == user.pk
         and user.role == User.Role.VENDOR
     )
 
@@ -134,26 +146,28 @@ def get_delivery_for_user(pk, user):
     return delivery
 
 
-# =========================================================
-# RIDER DELIVERY QUERY
-# =========================================================
-
 def get_rider_deliveries(user):
     """
-    Retrieve deliveries visible to a rider.
+    Retrieve all deliveries selected for the logged-in rider.
 
-    PENDING deliveries are excluded because they may
-    represent orders that have not yet been paid.
+    Pending deliveries remain visible while awaiting payment
+    or activation.
     """
 
-    return Delivery.objects.filter(
-        rider=user
-    ).exclude(
-        status=Delivery.Status.PENDING
-    ).select_related(
-        'order',
-        'order__customer',
-        'order__vendor'
+    return get_delivery_queryset().filter(
+        rider_id=user.pk
+    )
+
+
+def get_delivery_manager_permissions(delivery, user):
+    """Determine whether the user is an administrator or vendor manager."""
+
+    return (
+        is_admin(user)
+        or (
+            user.role == User.Role.VENDOR
+            and delivery.order.vendor.owner_id == user.pk
+        )
     )
 
 
@@ -172,12 +186,7 @@ def delivery_dashboard(request):
 
     if is_admin(user):
 
-        deliveries = Delivery.objects.select_related(
-            'order',
-            'order__customer',
-            'order__vendor',
-            'rider'
-        )
+        deliveries = get_delivery_queryset()
 
         context = {
             'total_deliveries': deliveries.count(),
@@ -241,8 +250,11 @@ def delivery_dashboard(request):
         context = {
             'total_deliveries': deliveries.count(),
 
-            # Assigned deliveries awaiting rider pickup.
             'pending_deliveries': deliveries.filter(
+                status=Delivery.Status.PENDING
+            ).count(),
+
+            'assigned_deliveries': deliveries.filter(
                 status=Delivery.Status.ASSIGNED
             ).count(),
 
@@ -251,6 +263,10 @@ def delivery_dashboard(request):
                     Delivery.Status.PICKED_UP,
                     Delivery.Status.IN_TRANSIT,
                 ]
+            ).count(),
+
+            'picked_up_deliveries': deliveries.filter(
+                status=Delivery.Status.PICKED_UP
             ).count(),
 
             'completed_deliveries': deliveries.filter(
@@ -264,6 +280,22 @@ def delivery_dashboard(request):
             'recent_deliveries': deliveries.order_by(
                 '-created_at'
             )[:10],
+
+            'assigned_delivery_list': deliveries.filter(
+                status=Delivery.Status.ASSIGNED
+            ),
+
+            'pending_delivery_list': deliveries.filter(
+                status=Delivery.Status.PENDING
+            ),
+
+            'active_delivery_list': deliveries.filter(
+                status__in=[
+                    Delivery.Status.ASSIGNED,
+                    Delivery.Status.PICKED_UP,
+                    Delivery.Status.IN_TRANSIT,
+                ]
+            ),
         }
 
         return render(
@@ -288,16 +320,23 @@ def assigned_deliveries(request):
         request.user
     )
 
+    # -----------------------------------------------------
+    # FILTER BY DELIVERY STATUS
+    # -----------------------------------------------------
+
     status_filter = request.GET.get(
         'status',
         ''
     ).strip()
 
     if status_filter in Delivery.Status.values:
-
         deliveries = deliveries.filter(
             status=status_filter
         )
+
+    # -----------------------------------------------------
+    # SEARCH DELIVERIES
+    # -----------------------------------------------------
 
     search_query = request.GET.get(
         'q',
@@ -305,7 +344,6 @@ def assigned_deliveries(request):
     ).strip()
 
     if search_query:
-
         deliveries = deliveries.filter(
             Q(recipient_name__icontains=search_query)
             | Q(delivery_phone__icontains=search_query)
@@ -313,12 +351,54 @@ def assigned_deliveries(request):
             | Q(delivery_town__icontains=search_query)
             | Q(tracking_number__icontains=search_query)
             | Q(order__order_number__icontains=search_query)
+            | Q(order__customer__username__icontains=search_query)
+            | Q(order__customer__first_name__icontains=search_query)
+            | Q(order__customer__last_name__icontains=search_query)
+            | Q(order__vendor__business_name__icontains=search_query)
         )
 
+    # -----------------------------------------------------
+    # DELIVERY COUNTS
+    # -----------------------------------------------------
+
+    rider_deliveries = get_rider_deliveries(
+        request.user
+    )
+
     context = {
-        'deliveries': deliveries.order_by('-created_at'),
+        'deliveries': deliveries.order_by(
+            '-created_at'
+        ),
+
         'status_filter': status_filter,
+
         'search_query': search_query,
+
+        'total_deliveries': rider_deliveries.count(),
+
+        'pending_count': rider_deliveries.filter(
+            status=Delivery.Status.PENDING
+        ).count(),
+
+        'assigned_count': rider_deliveries.filter(
+            status=Delivery.Status.ASSIGNED
+        ).count(),
+
+        'picked_up_count': rider_deliveries.filter(
+            status=Delivery.Status.PICKED_UP
+        ).count(),
+
+        'in_transit_count': rider_deliveries.filter(
+            status=Delivery.Status.IN_TRANSIT
+        ).count(),
+
+        'delivered_count': rider_deliveries.filter(
+            status=Delivery.Status.DELIVERED
+        ).count(),
+
+        'failed_count': rider_deliveries.filter(
+            status=Delivery.Status.FAILED
+        ).count(),
     }
 
     return render(
@@ -345,7 +425,7 @@ def delivery_detail(request, pk):
     is_user_admin = is_admin(user)
 
     is_customer = (
-        delivery.order.customer_id == user.id
+        delivery.order.customer_id == user.pk
     )
 
     is_rider = rider_can_view_delivery(
@@ -354,26 +434,26 @@ def delivery_detail(request, pk):
     )
 
     is_vendor = (
-        delivery.order.vendor.owner_id == user.id
+        delivery.order.vendor.owner_id == user.pk
         and user.role == User.Role.VENDOR
     )
 
-    can_manage_delivery = (
-        is_user_admin or is_vendor
+    can_manage_delivery = get_delivery_manager_permissions(
+        delivery,
+        user
     )
 
     assignment_form = None
     status_form = None
 
     # -----------------------------------------------------
-    # VENDOR OR ADMIN RIDER ASSIGNMENT FORM
+    # INITIALIZE ASSIGNMENT FORM
     # -----------------------------------------------------
 
     if (
         can_manage_delivery
         and delivery.is_rider_delivery
     ):
-
         assignment_form = DeliveryAssignmentForm(
             instance=delivery
         )
@@ -410,16 +490,13 @@ def delivery_detail(request, pk):
                 Order.DeliveryMethod.VENDOR,
                 Order.DeliveryMethod.RIDER,
             ]:
-
                 messages.error(
                     request,
                     'Please select a valid delivery method.'
                 )
 
             else:
-
                 try:
-
                     with transaction.atomic():
 
                         order = Order.objects.select_for_update().get(
@@ -427,9 +504,9 @@ def delivery_detail(request, pk):
                         )
 
                         current_delivery = (
-                            Delivery.objects.select_for_update().get(
-                                pk=delivery.pk
-                            )
+                            Delivery.objects.select_for_update()
+                            .select_related('order')
+                            .get(pk=delivery.pk)
                         )
 
                         if (
@@ -450,7 +527,14 @@ def delivery_detail(request, pk):
                                 'while the delivery is pending.'
                             )
 
+                        if (
+                            selected_method
+                            == Order.DeliveryMethod.VENDOR
+                        ):
+                            current_delivery.rider = None
+
                         order.delivery_method = selected_method
+                        current_delivery.order.delivery_method = selected_method
 
                         order.save(
                             update_fields=[
@@ -459,19 +543,14 @@ def delivery_detail(request, pk):
                             ]
                         )
 
-                        if (
-                            selected_method
-                            == Order.DeliveryMethod.VENDOR
-                        ):
+                        current_delivery.full_clean()
 
-                            current_delivery.rider = None
-
-                            current_delivery.save(
-                                update_fields=[
-                                    'rider',
-                                    'updated_at',
-                                ]
-                            )
+                        current_delivery.save(
+                            update_fields=[
+                                'rider',
+                                'updated_at',
+                            ]
+                        )
 
                     messages.success(
                         request,
@@ -484,7 +563,10 @@ def delivery_detail(request, pk):
                     )
 
                 except (ValidationError, ValueError) as error:
-                    show_validation_error(request, error)
+                    show_validation_error(
+                        request,
+                        error
+                    )
 
         # -------------------------------------------------
         # ASSIGN RIDER
@@ -498,17 +580,18 @@ def delivery_detail(request, pk):
                     'can assign a rider.'
                 )
 
-            delivery.refresh_from_db()
+            delivery = get_delivery_for_user(
+                pk,
+                user
+            )
 
             if not delivery.is_rider_delivery:
-
                 messages.error(
                     request,
                     'Select Rider Delivery before assigning a rider.'
                 )
 
             elif not delivery.is_paid:
-
                 messages.error(
                     request,
                     'You cannot assign a rider to an unpaid order.'
@@ -519,14 +602,12 @@ def delivery_detail(request, pk):
                 Delivery.Status.FAILED,
                 Delivery.Status.CANCELLED,
             ]:
-
                 messages.error(
                     request,
                     'This delivery can no longer be reassigned.'
                 )
 
             else:
-
                 assignment_form = DeliveryAssignmentForm(
                     request.POST,
                     instance=delivery
@@ -539,30 +620,22 @@ def delivery_detail(request, pk):
                     )
 
                     if not selected_rider:
-
                         messages.error(
                             request,
                             'Please select a rider.'
                         )
 
-                    elif not selected_rider.is_active:
-
+                    elif (
+                        selected_rider.role != User.Role.RIDER
+                        or not selected_rider.is_active
+                    ):
                         messages.error(
                             request,
-                            'The selected rider account is inactive.'
-                        )
-
-                    elif selected_rider.role != User.Role.RIDER:
-
-                        messages.error(
-                            request,
-                            'Only registered riders can be assigned deliveries.'
+                            'Select an active registered rider.'
                         )
 
                     else:
-
                         try:
-
                             delivery.assign_rider(
                                 selected_rider
                             )
@@ -579,7 +652,10 @@ def delivery_detail(request, pk):
                             )
 
                         except (ValidationError, ValueError) as error:
-                            show_validation_error(request, error)
+                            show_validation_error(
+                                request,
+                                error
+                            )
 
         # -------------------------------------------------
         # VENDOR CONFIRMS DELIVERY
@@ -593,17 +669,19 @@ def delivery_detail(request, pk):
                     'can confirm vendor delivery.'
                 )
 
-            if not delivery.is_vendor_delivery:
+            delivery = get_delivery_for_user(
+                pk,
+                user
+            )
 
+            if not delivery.is_vendor_delivery:
                 messages.error(
                     request,
                     'This order is not using Vendor Delivery.'
                 )
 
             else:
-
                 try:
-
                     delivery.mark_as_delivered(user)
 
                     messages.success(
@@ -618,7 +696,10 @@ def delivery_detail(request, pk):
                     )
 
                 except (ValidationError, ValueError) as error:
-                    show_validation_error(request, error)
+                    show_validation_error(
+                        request,
+                        error
+                    )
 
         # -------------------------------------------------
         # RIDER UPDATES DELIVERY STATUS
@@ -631,97 +712,121 @@ def delivery_detail(request, pk):
                     'Only the assigned active rider can update this delivery.'
                 )
 
-            delivery.refresh_from_db()
+            delivery = get_delivery_for_user(
+                pk,
+                user
+            )
 
-            if delivery.rider_id != user.id:
+            if delivery.rider_id != user.pk:
                 raise PermissionDenied(
                     'This delivery is no longer assigned to your account.'
                 )
 
             if delivery.status == Delivery.Status.PENDING:
-                raise PermissionDenied(
-                    'This delivery is not yet activated for collection.'
+                messages.warning(
+                    request,
+                    'This delivery is currently pending. '
+                    'Wait until the order is paid and the delivery '
+                    'is activated before collecting it.'
                 )
 
-            status_form = DeliveryStatusUpdateForm(
-                request.POST,
-                instance=delivery
-            )
-
-            if status_form.is_valid():
-
-                new_status = status_form.cleaned_data.get(
-                    'status'
+            elif delivery.status in [
+                Delivery.Status.DELIVERED,
+                Delivery.Status.FAILED,
+                Delivery.Status.CANCELLED,
+            ]:
+                messages.warning(
+                    request,
+                    'This delivery is already closed and cannot be updated.'
                 )
 
-                try:
+            else:
+                status_form = DeliveryStatusUpdateForm(
+                    request.POST,
+                    instance=delivery
+                )
 
-                    if new_status == Delivery.Status.PICKED_UP:
+                if status_form.is_valid():
 
-                        delivery.mark_as_picked_up()
+                    new_status = status_form.cleaned_data.get(
+                        'status'
+                    )
 
-                    elif new_status == Delivery.Status.IN_TRANSIT:
+                    try:
+                        if new_status == Delivery.Status.PICKED_UP:
+                            delivery.mark_as_picked_up()
 
-                        delivery.mark_as_in_transit()
+                        elif new_status == Delivery.Status.IN_TRANSIT:
+                            delivery.mark_as_in_transit()
 
-                    elif new_status == Delivery.Status.DELIVERED:
+                        elif new_status == Delivery.Status.DELIVERED:
+                            delivery.mark_as_delivered(user)
 
-                        delivery.mark_as_delivered(user)
-
-                    elif new_status == Delivery.Status.FAILED:
-
-                        failure_reason = (
-                            status_form.cleaned_data.get(
-                                'failure_reason',
-                                ''
+                        elif new_status == Delivery.Status.FAILED:
+                            failure_reason = (
+                                status_form.cleaned_data.get(
+                                    'failure_reason',
+                                    ''
+                                )
                             )
+
+                            delivery.mark_as_failed(
+                                failure_reason
+                            )
+
+                        else:
+                            raise ValidationError(
+                                'This delivery status update is not allowed.'
+                            )
+
+                        messages.success(
+                            request,
+                            'Delivery status successfully updated.'
                         )
 
-                        delivery.mark_as_failed(
-                            failure_reason
+                        return redirect(
+                            'deliveries:delivery_detail',
+                            pk=delivery.pk
                         )
 
-                    else:
-
-                        raise ValidationError(
-                            'This delivery status update is not allowed.'
+                    except (ValidationError, ValueError) as error:
+                        show_validation_error(
+                            request,
+                            error
                         )
-
-                    messages.success(
-                        request,
-                        'Delivery status successfully updated.'
-                    )
-
-                    return redirect(
-                        'deliveries:delivery_detail',
-                        pk=delivery.pk
-                    )
-
-                except (ValidationError, ValueError) as error:
-                    show_validation_error(request, error)
 
         else:
-
             messages.error(
                 request,
                 'Invalid delivery action.'
             )
 
     # -----------------------------------------------------
-    # PREPARE RIDER STATUS FORM
+    # REFRESH DELIVERY BEFORE DISPLAY
     # -----------------------------------------------------
 
-    if is_rider:
+    delivery = get_delivery_for_user(
+        pk,
+        user
+    )
 
-        status_form = status_form or DeliveryStatusUpdateForm(
+    # -----------------------------------------------------
+    # PREPARE FORMS
+    # -----------------------------------------------------
+
+    if (
+        can_manage_delivery
+        and delivery.is_rider_delivery
+        and assignment_form is None
+    ):
+        assignment_form = DeliveryAssignmentForm(
             instance=delivery
         )
 
-    # -----------------------------------------------------
-    # REFRESH DELIVERY DATA
-    # -----------------------------------------------------
-
-    delivery.refresh_from_db()
+    if is_rider:
+        status_form = status_form or DeliveryStatusUpdateForm(
+            instance=delivery
+        )
 
     # -----------------------------------------------------
     # PAGE CONTEXT
@@ -760,6 +865,20 @@ def delivery_detail(request, pk):
                 Delivery.Status.CANCELLED,
             ]
         ),
+
+        'is_pending_delivery': (
+            delivery.status == Delivery.Status.PENDING
+        ),
+
+        'can_rider_update': (
+            is_rider
+            and delivery.rider_id == user.pk
+            and delivery.status in [
+                Delivery.Status.ASSIGNED,
+                Delivery.Status.PICKED_UP,
+                Delivery.Status.IN_TRANSIT,
+            ]
+        ),
     }
 
     return render(
@@ -777,33 +896,29 @@ def delivery_detail(request, pk):
 def delivery_tracking(request, tracking_number):
 
     delivery = get_object_or_404(
-        Delivery.objects.select_related(
-            'order',
-            'order__customer',
-            'order__vendor',
-            'rider'
-        ),
+        get_delivery_queryset(),
         tracking_number=tracking_number
     )
 
-    allowed = (
-        is_admin(request.user)
+    user = request.user
 
-        or delivery.order.customer_id == request.user.id
+    allowed = (
+        is_admin(user)
+
+        or delivery.order.customer_id == user.pk
 
         or (
-            delivery.order.vendor.owner_id == request.user.id
-            and request.user.role == User.Role.VENDOR
+            delivery.order.vendor.owner_id == user.pk
+            and user.role == User.Role.VENDOR
         )
 
         or rider_can_view_delivery(
             delivery,
-            request.user
+            user
         )
     )
 
     if not allowed:
-
         raise PermissionDenied(
             'You are not allowed to track this delivery.'
         )

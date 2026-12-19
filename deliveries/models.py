@@ -1,8 +1,8 @@
 
 import uuid
-
 from decimal import Decimal
 
+from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
@@ -22,19 +22,11 @@ class Delivery(models.Model):
         FAILED = 'FAILED', 'Failed'
         CANCELLED = 'CANCELLED', 'Cancelled'
 
-    # -----------------------------------------------------
-    # RELATED ORDER
-    # -----------------------------------------------------
-
     order = models.OneToOneField(
         Order,
         on_delete=models.PROTECT,
         related_name='delivery'
     )
-
-    # -----------------------------------------------------
-    # ASSIGNED RIDER
-    # -----------------------------------------------------
 
     rider = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -45,19 +37,11 @@ class Delivery(models.Model):
         limit_choices_to={'role': 'RIDER'}
     )
 
-    # -----------------------------------------------------
-    # TRACKING NUMBER
-    # -----------------------------------------------------
-
     tracking_number = models.UUIDField(
         default=uuid.uuid4,
         unique=True,
         editable=False
     )
-
-    # -----------------------------------------------------
-    # DELIVERY STATUS
-    # -----------------------------------------------------
 
     status = models.CharField(
         max_length=20,
@@ -65,35 +49,19 @@ class Delivery(models.Model):
         default=Status.PENDING
     )
 
-    # -----------------------------------------------------
-    # DELIVERY ADDRESSES
-    # -----------------------------------------------------
-
     pickup_address = models.CharField(
         max_length=255,
         blank=True
     )
 
-    recipient_name = models.CharField(
-        max_length=150
-    )
-
-    delivery_phone = models.CharField(
-        max_length=20
-    )
-
-    delivery_address = models.CharField(
-        max_length=255
-    )
+    recipient_name = models.CharField(max_length=150)
+    delivery_phone = models.CharField(max_length=20)
+    delivery_address = models.CharField(max_length=255)
 
     delivery_town = models.CharField(
         max_length=100,
         default='Kisii'
     )
-
-    # -----------------------------------------------------
-    # CUSTOMER DESTINATION GPS COORDINATES
-    # -----------------------------------------------------
 
     delivery_latitude = models.DecimalField(
         max_digits=9,
@@ -109,48 +77,14 @@ class Delivery(models.Model):
         blank=True
     )
 
-    # -----------------------------------------------------
-    # DELIVERY TIMESTAMPS
-    # -----------------------------------------------------
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    picked_up_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
 
-    assigned_at = models.DateTimeField(
-        null=True,
-        blank=True
-    )
+    failure_reason = models.TextField(blank=True)
 
-    picked_up_at = models.DateTimeField(
-        null=True,
-        blank=True
-    )
-
-    delivered_at = models.DateTimeField(
-        null=True,
-        blank=True
-    )
-
-    # -----------------------------------------------------
-    # DELIVERY FAILURE INFORMATION
-    # -----------------------------------------------------
-
-    failure_reason = models.TextField(
-        blank=True
-    )
-
-    # -----------------------------------------------------
-    # RECORD TIMESTAMPS
-    # -----------------------------------------------------
-
-    created_at = models.DateTimeField(
-        auto_now_add=True
-    )
-
-    updated_at = models.DateTimeField(
-        auto_now=True
-    )
-
-    # -----------------------------------------------------
-    # MODEL SETTINGS
-    # -----------------------------------------------------
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['-created_at']
@@ -170,127 +104,66 @@ class Delivery(models.Model):
         ]
 
     # -----------------------------------------------------
-    # VALIDATION
+    # PAYMENT HELPERS
     # -----------------------------------------------------
 
-    def clean(self):
-        super().clean()
+    def has_pending_cod_payment(self):
+        """
+        Check whether this order has a pending Cash on Delivery
+        payment record.
 
-        if self.rider and self.rider.role != 'RIDER':
-            raise ValidationError({
-                'rider': (
-                    'Only registered users with the RIDER role '
-                    'can be assigned deliveries.'
-                )
-            })
+        COD can proceed before payment, but M-Pesa cannot.
+        """
 
-        if self.rider and self.order_id:
-            delivery_method = getattr(
-                self.order,
-                'delivery_method',
-                'RIDER'
-            )
+        if not self.order_id:
+            return False
 
-            if delivery_method != 'RIDER':
-                raise ValidationError({
-                    'rider': (
-                        'A rider can only be assigned when '
-                        'Rider Delivery is selected.'
-                    )
-                })
+        Payment = apps.get_model('payments', 'Payment')
 
-        # Both GPS coordinates must be supplied together.
-        if (
-            self.delivery_latitude is None
-        ) != (
-            self.delivery_longitude is None
-        ):
-            raise ValidationError({
-                'delivery_latitude': (
-                    'Both destination GPS coordinates '
-                    'must be provided together.'
-                )
-            })
+        return Payment.objects.filter(
+            order_id=self.order_id,
+            method='COD',
+            status__in=['INITIATED', 'PENDING']
+        ).exists()
 
-        # Validate latitude.
-        if self.delivery_latitude is not None:
-            if not Decimal('-90') <= self.delivery_latitude <= Decimal('90'):
-                raise ValidationError({
-                    'delivery_latitude': (
-                        'Latitude must be between -90 and 90.'
-                    )
-                })
+    @property
+    def is_paid(self):
+        return (
+            self.order.payment_status
+            == Order.PaymentStatus.PAID
+        )
 
-        # Validate longitude.
-        if self.delivery_longitude is not None:
-            if not Decimal('-180') <= self.delivery_longitude <= Decimal('180'):
-                raise ValidationError({
-                    'delivery_longitude': (
-                        'Longitude must be between -180 and 180.'
-                    )
-                })
+    @property
+    def is_cod(self):
+        Payment = apps.get_model('payments', 'Payment')
 
-        # An unpaid order cannot be marked as delivered.
-        if self.status == self.Status.DELIVERED:
+        return Payment.objects.filter(
+            order_id=self.order_id,
+            method='COD'
+        ).exists()
 
-            if not self.order_id:
-                raise ValidationError(
-                    'A delivery must have an associated order.'
-                )
+    @property
+    def can_proceed(self):
+        """
+        M-Pesa requires verified payment.
+        COD can proceed while its payment is pending.
+        """
 
-            if self.order.payment_status != Order.PaymentStatus.PAID:
-                raise ValidationError({
-                    'status': (
-                        'This order must be fully paid before '
-                        'delivery can be confirmed.'
-                    )
-                })
+        return (
+            self.is_paid
+            or self.has_pending_cod_payment()
+        )
 
-    # -----------------------------------------------------
-    # AUTOMATIC ORDER INFORMATION
-    # -----------------------------------------------------
-
-    def save(self, *args, **kwargs):
-
-        if self.order_id:
-
-            order = self.order
-
-            if not self.pickup_address:
-                self.pickup_address = (
-                    getattr(order.vendor, 'address', '') or ''
-                )
-
-            if not self.recipient_name:
-                self.recipient_name = order.recipient_name
-
-            if not self.delivery_phone:
-                self.delivery_phone = order.delivery_phone
-
-            if not self.delivery_address:
-                self.delivery_address = order.delivery_address
-
-            if not self.delivery_town:
-                self.delivery_town = order.delivery_town
-
-            # Copy GPS coordinates from the Order when available.
-            # This also allows the model to work if the Order
-            # coordinates have not yet been added.
-            if self.delivery_latitude is None:
-                self.delivery_latitude = getattr(
-                    order,
-                    'delivery_latitude',
-                    None
-                )
-
-            if self.delivery_longitude is None:
-                self.delivery_longitude = getattr(
-                    order,
-                    'delivery_longitude',
-                    None
-                )
-
-        super().save(*args, **kwargs)
+    @property
+    def can_be_delivered(self):
+        return (
+            self.can_proceed
+            and self.status not in [
+                self.Status.DELIVERED,
+                self.Status.FAILED,
+                self.Status.CANCELLED,
+            ]
+        )
 
     # -----------------------------------------------------
     # DELIVERY METHOD
@@ -313,57 +186,7 @@ class Delivery(models.Model):
         return self.delivery_method == 'RIDER'
 
     # -----------------------------------------------------
-    # GPS AND NAVIGATION
-    # -----------------------------------------------------
-
-    @property
-    def has_delivery_location(self):
-        return (
-            self.delivery_latitude is not None
-            and self.delivery_longitude is not None
-        )
-
-    @property
-    def google_maps_url(self):
-        """
-        Return a Google Maps destination link for the rider.
-
-        Returns None when the customer did not provide GPS
-        coordinates.
-        """
-
-        if not self.has_delivery_location:
-            return None
-
-        return (
-            'https://www.google.com/maps/search/?api=1&query='
-            f'{self.delivery_latitude},{self.delivery_longitude}'
-        )
-
-    # -----------------------------------------------------
-    # PAYMENT CHECKS
-    # -----------------------------------------------------
-
-    @property
-    def is_paid(self):
-        return (
-            self.order.payment_status
-            == Order.PaymentStatus.PAID
-        )
-
-    @property
-    def can_be_delivered(self):
-        return (
-            self.is_paid
-            and self.status not in [
-                self.Status.DELIVERED,
-                self.Status.FAILED,
-                self.Status.CANCELLED,
-            ]
-        )
-
-    # -----------------------------------------------------
-    # DELIVERY STATUS CHECKS
+    # DELIVERY STATUS
     # -----------------------------------------------------
 
     @property
@@ -372,7 +195,18 @@ class Delivery(models.Model):
 
     @property
     def is_assigned(self):
-        return self.rider is not None
+        return (
+            self.status in [
+                self.Status.ASSIGNED,
+                self.Status.PICKED_UP,
+                self.Status.IN_TRANSIT,
+            ]
+            and self.rider_id is not None
+        )
+
+    @property
+    def has_selected_rider(self):
+        return self.rider_id is not None
 
     @property
     def is_pending(self):
@@ -387,20 +221,167 @@ class Delivery(models.Model):
         return self.status == self.Status.FAILED
 
     # -----------------------------------------------------
+    # GPS AND NAVIGATION
+    # -----------------------------------------------------
+
+    @property
+    def has_delivery_location(self):
+        return (
+            self.delivery_latitude is not None
+            and self.delivery_longitude is not None
+        )
+
+    @property
+    def google_maps_url(self):
+        if not self.has_delivery_location:
+            return None
+
+        return (
+            'https://www.google.com/maps/search/?api=1&query='
+            f'{self.delivery_latitude},{self.delivery_longitude}'
+        )
+
+    # -----------------------------------------------------
+    # VALIDATION
+    # -----------------------------------------------------
+
+    def clean(self):
+        super().clean()
+
+        if not self.order_id:
+            return
+
+        if self.rider:
+            if self.rider.role != 'RIDER':
+                raise ValidationError({
+                    'rider': (
+                        'Only registered users with the RIDER role '
+                        'can be assigned deliveries.'
+                    )
+                })
+
+            if not self.rider.is_active:
+                raise ValidationError({
+                    'rider': 'The selected rider account is inactive.'
+                })
+
+            if not self.is_rider_delivery:
+                raise ValidationError({
+                    'rider': (
+                        'A rider can only be selected when '
+                        'Rider Delivery is selected.'
+                    )
+                })
+
+        if self.status in [
+            self.Status.ASSIGNED,
+            self.Status.PICKED_UP,
+            self.Status.IN_TRANSIT,
+        ]:
+            if self.is_rider_delivery and not self.rider_id:
+                raise ValidationError({
+                    'rider': 'A rider must be selected for this delivery.'
+                })
+
+        if self.status in [
+            self.Status.ASSIGNED,
+            self.Status.PICKED_UP,
+            self.Status.IN_TRANSIT,
+            self.Status.DELIVERED,
+        ]:
+            if not self.is_paid and not self.has_pending_cod_payment():
+                raise ValidationError({
+                    'status': (
+                        'This order must have verified M-Pesa payment '
+                        'or a valid pending Cash on Delivery payment.'
+                    )
+                })
+
+        if (
+            self.delivery_latitude is None
+        ) != (
+            self.delivery_longitude is None
+        ):
+            raise ValidationError({
+                'delivery_latitude': (
+                    'Both destination GPS coordinates '
+                    'must be provided together.'
+                )
+            })
+
+        if self.delivery_latitude is not None:
+            if not Decimal('-90') <= self.delivery_latitude <= Decimal('90'):
+                raise ValidationError({
+                    'delivery_latitude': (
+                        'Latitude must be between -90 and 90.'
+                    )
+                })
+
+        if self.delivery_longitude is not None:
+            if not Decimal('-180') <= self.delivery_longitude <= Decimal('180'):
+                raise ValidationError({
+                    'delivery_longitude': (
+                        'Longitude must be between -180 and 180.'
+                    )
+                })
+
+    # -----------------------------------------------------
+    # AUTOMATIC ORDER INFORMATION
+    # -----------------------------------------------------
+
+    def save(self, *args, **kwargs):
+
+        if self.order_id:
+            order = self.order
+
+            if not self.pickup_address:
+                self.pickup_address = (
+                    getattr(order.vendor, 'address', '') or ''
+                )
+
+            if not self.recipient_name:
+                self.recipient_name = order.recipient_name
+
+            if not self.delivery_phone:
+                self.delivery_phone = order.delivery_phone
+
+            if not self.delivery_address:
+                self.delivery_address = order.delivery_address
+
+            if not self.delivery_town:
+                self.delivery_town = order.delivery_town
+
+            if self.delivery_latitude is None:
+                self.delivery_latitude = getattr(
+                    order,
+                    'delivery_latitude',
+                    None
+                )
+
+            if self.delivery_longitude is None:
+                self.delivery_longitude = getattr(
+                    order,
+                    'delivery_longitude',
+                    None
+                )
+
+        super().save(*args, **kwargs)
+
+    # -----------------------------------------------------
     # ASSIGN RIDER
     # -----------------------------------------------------
 
     @transaction.atomic
     def assign_rider(self, rider):
 
-        # Lock this delivery while assigning a rider.
         delivery = Delivery.objects.select_for_update().select_related(
             'order'
         ).get(pk=self.pk)
 
-        if not delivery.is_paid:
+        if not delivery.can_proceed:
             raise ValidationError(
-                'You cannot assign a rider to an unpaid order.'
+                'This order requires verified M-Pesa payment '
+                'or a valid Cash on Delivery payment.'
             )
 
         if delivery.is_vendor_delivery:
@@ -408,9 +389,22 @@ class Delivery(models.Model):
                 'This order uses Vendor Delivery, not Rider Delivery.'
             )
 
-        if not rider or rider.role != 'RIDER':
+        if not rider:
+            raise ValidationError('Please select a valid rider.')
+
+        rider_model = delivery._meta.get_field(
+            'rider'
+        ).remote_field.model
+
+        valid_rider = rider_model.objects.select_for_update().filter(
+            pk=rider.pk,
+            role='RIDER',
+            is_active=True
+        ).first()
+
+        if not valid_rider:
             raise ValidationError(
-                'Only registered riders can be assigned.'
+                'The selected rider is invalid or inactive.'
             )
 
         if delivery.status in [
@@ -422,9 +416,11 @@ class Delivery(models.Model):
                 'This delivery can no longer be assigned.'
             )
 
-        delivery.rider = rider
+        delivery.rider = valid_rider
         delivery.status = self.Status.ASSIGNED
-        delivery.assigned_at = timezone.now()
+
+        if not delivery.assigned_at:
+            delivery.assigned_at = timezone.now()
 
         delivery.full_clean()
 
@@ -435,7 +431,6 @@ class Delivery(models.Model):
             'updated_at',
         ])
 
-        # Keep the current Python object synchronized.
         self.rider = delivery.rider
         self.status = delivery.status
         self.assigned_at = delivery.assigned_at
@@ -451,9 +446,10 @@ class Delivery(models.Model):
             'order'
         ).get(pk=self.pk)
 
-        if not delivery.is_paid:
+        if not delivery.can_proceed:
             raise ValidationError(
-                'This order must be paid before pickup.'
+                'This order cannot proceed until payment requirements '
+                'are satisfied.'
             )
 
         if not delivery.rider_id:
@@ -468,6 +464,8 @@ class Delivery(models.Model):
 
         delivery.status = self.Status.PICKED_UP
         delivery.picked_up_at = timezone.now()
+
+        delivery.full_clean()
 
         delivery.save(update_fields=[
             'status',
@@ -485,9 +483,15 @@ class Delivery(models.Model):
     @transaction.atomic
     def mark_as_in_transit(self):
 
-        delivery = Delivery.objects.select_for_update().get(
-            pk=self.pk
-        )
+        delivery = Delivery.objects.select_for_update().select_related(
+            'order'
+        ).get(pk=self.pk)
+
+        if not delivery.can_proceed:
+            raise ValidationError(
+                'This order cannot proceed until payment requirements '
+                'are satisfied.'
+            )
 
         if delivery.status != self.Status.PICKED_UP:
             raise ValidationError(
@@ -495,6 +499,8 @@ class Delivery(models.Model):
             )
 
         delivery.status = self.Status.IN_TRANSIT
+
+        delivery.full_clean()
 
         delivery.save(update_fields=[
             'status',
@@ -518,12 +524,6 @@ class Delivery(models.Model):
         order = Order.objects.select_for_update().get(
             pk=delivery.order_id
         )
-
-        if order.payment_status != Order.PaymentStatus.PAID:
-            raise ValidationError(
-                'Delivery cannot be confirmed because payment '
-                'has not been completed.'
-            )
 
         if delivery.status in [
             self.Status.DELIVERED,
@@ -556,28 +556,67 @@ class Delivery(models.Model):
                 )
 
         else:
-            raise ValidationError(
-                'Invalid delivery method.'
+            raise ValidationError('Invalid delivery method.')
+
+        # -------------------------------------------------
+        # CASH ON DELIVERY PAYMENT CONFIRMATION
+        # -------------------------------------------------
+
+        if order.payment_status != Order.PaymentStatus.PAID:
+
+            Payment = apps.get_model('payments', 'Payment')
+
+            cod_payment = Payment.objects.select_for_update().filter(
+                order_id=order.pk,
+                method='COD',
+                status__in=['INITIATED', 'PENDING']
+            ).first()
+
+            if not cod_payment:
+                raise ValidationError(
+                    'This order has no valid pending Cash on Delivery '
+                    'payment. Unpaid M-Pesa orders cannot be delivered.'
+                )
+
+            # Record cash collection at customer handover.
+            cod_payment.status = 'SUCCESS'
+            cod_payment.paid_at = timezone.now()
+            cod_payment.result_description = (
+                'Cash collected by the assigned delivery person '
+                'upon successful delivery.'
             )
 
+            cod_payment.save(update_fields=[
+                'status',
+                'paid_at',
+                'result_description',
+                'updated_at',
+            ])
+
+            order.payment_status = Order.PaymentStatus.PAID
+
         now = timezone.now()
-
-        delivery.status = self.Status.DELIVERED
-        delivery.delivered_at = now
-
-        delivery.save(update_fields=[
-            'status',
-            'delivered_at',
-            'updated_at',
-        ])
 
         order.status = Order.Status.COMPLETED
         order.delivered_by = user
         order.delivered_at = now
 
         order.save(update_fields=[
+            'payment_status',
             'status',
             'delivered_by',
+            'delivered_at',
+            'updated_at',
+        ])
+
+        delivery.order = order
+        delivery.status = self.Status.DELIVERED
+        delivery.delivered_at = now
+
+        delivery.full_clean()
+
+        delivery.save(update_fields=[
+            'status',
             'delivered_at',
             'updated_at',
         ])
@@ -622,6 +661,35 @@ class Delivery(models.Model):
 
         self.status = delivery.status
         self.failure_reason = delivery.failure_reason
+
+    # -----------------------------------------------------
+    # CANCEL DELIVERY
+    # -----------------------------------------------------
+
+    @transaction.atomic
+    def cancel_delivery(self):
+
+        delivery = Delivery.objects.select_for_update().get(
+            pk=self.pk
+        )
+
+        if delivery.status in [
+            self.Status.DELIVERED,
+            self.Status.FAILED,
+            self.Status.CANCELLED,
+        ]:
+            raise ValidationError(
+                'This delivery can no longer be cancelled.'
+            )
+
+        delivery.status = self.Status.CANCELLED
+
+        delivery.save(update_fields=[
+            'status',
+            'updated_at',
+        ])
+
+        self.status = delivery.status
 
     # -----------------------------------------------------
     # STRING REPRESENTATION

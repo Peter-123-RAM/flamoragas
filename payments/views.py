@@ -22,13 +22,12 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST, require_GET
 
 from orders.models import Order
-from deliveries.models import Delivery
+from orders.views import activate_paid_delivery
+
 from .forms import PaymentMethodForm
 from .models import Payment
 
-
 logger = logging.getLogger(__name__)
-
 
 # =========================================================
 # CUSTOM MPESA EXCEPTION
@@ -37,7 +36,6 @@ logger = logging.getLogger(__name__)
 class MpesaPaymentUncertainError(Exception):
     """The STK request may have reached Safaricom."""
     pass
-
 
 # =========================================================
 # PHONE NUMBER NORMALIZATION
@@ -58,7 +56,6 @@ def normalize_phone(phone_number):
         raise ValueError("Invalid Kenyan phone number.")
 
     return phone
-
 
 # =========================================================
 # ORDER PAYMENT STATUS
@@ -87,95 +84,6 @@ def refresh_order_payment_status(order):
 
     return new_status
 
-
-# =========================================================
-# ACTIVATE SELECTED RIDER AFTER SUCCESSFUL PAYMENT
-# =========================================================
-
-def activate_paid_delivery(order):
-    """
-    Assign the rider selected during checkout after payment
-    has been successfully verified.
-
-    The rider must already be stored on the Delivery record.
-    This function does not select or invent a rider.
-    """
-
-    delivery = Delivery.objects.select_for_update().select_related(
-        "rider"
-    ).filter(
-        order=order
-    ).first()
-
-    if not delivery:
-        logger.error(
-            "Paid order has no delivery record: order_id=%s",
-            order.pk,
-        )
-        return False
-
-    # Vendor deliveries do not require a GASLINK rider.
-    if delivery.delivery_method != Order.DeliveryMethod.RIDER:
-        logger.info(
-            "Rider assignment skipped for vendor delivery: order_id=%s",
-            order.pk,
-        )
-        return False
-
-    # The rider should have been selected during checkout.
-    if not delivery.rider_id:
-        logger.error(
-            "Paid rider delivery has no selected rider: order_id=%s",
-            order.pk,
-        )
-        return False
-
-    # Make this operation safe if it is called again.
-    if delivery.status == Delivery.Status.ASSIGNED:
-        logger.info(
-            "Delivery already assigned: delivery_id=%s rider_id=%s",
-            delivery.pk,
-            delivery.rider_id,
-        )
-        return True
-
-    if delivery.status != Delivery.Status.PENDING:
-        logger.warning(
-            "Delivery is not pending after payment: "
-            "delivery_id=%s status=%s",
-            delivery.pk,
-            delivery.status,
-        )
-        return False
-
-    try:
-        selected_rider = delivery.rider
-
-        delivery.assign_rider(selected_rider)
-
-        logger.info(
-            "RIDER ASSIGNED AFTER VERIFIED PAYMENT: "
-            "order_id=%s delivery_id=%s rider_id=%s",
-            order.pk,
-            delivery.pk,
-            selected_rider.pk,
-        )
-
-        return True
-
-    except ValidationError:
-        logger.exception(
-            "Could not assign selected rider after payment: "
-            "order_id=%s delivery_id=%s rider_id=%s",
-            order.pk,
-            delivery.pk,
-            delivery.rider_id,
-        )
-
-        # Payment remains successful. The delivery needs attention.
-        return False
-
-
 # =========================================================
 # MPESA CONFIGURATION
 # =========================================================
@@ -193,7 +101,6 @@ def get_mpesa_base_url():
 
     raise ValueError("MPESA_ENVIRONMENT must be sandbox or production.")
 
-
 def get_mpesa_timeout():
     connect_timeout = getattr(settings, "MPESA_CONNECT_TIMEOUT", 10)
     read_timeout = getattr(settings, "MPESA_READ_TIMEOUT", 30)
@@ -208,7 +115,6 @@ def get_mpesa_timeout():
         raise ValueError("M-Pesa timeouts must be greater than zero.")
 
     return connect_timeout, read_timeout
-
 
 # =========================================================
 # MPESA ACCESS TOKEN
@@ -276,7 +182,6 @@ def get_mpesa_access_token():
         f"Error: {type(last_error).__name__ if last_error else 'Unknown'}"
     )
 
-
 # =========================================================
 # GENERATE MPESA PASSWORD
 # =========================================================
@@ -305,7 +210,6 @@ def generate_mpesa_password():
     ).decode("utf-8")
 
     return password, timestamp
-
 
 # =========================================================
 # INITIATE MPESA STK PUSH
@@ -402,7 +306,10 @@ def initiate_mpesa_payment(payment):
         )
 
     except requests.exceptions.ConnectTimeout as error:
-        logger.error("Daraja connection timed out: payment_id=%s", payment.pk)
+        logger.error(
+            "Daraja connection timed out: payment_id=%s",
+            payment.pk,
+        )
         raise ValueError(
             "Could not establish a connection to Safaricom. "
             "Please try again later."
@@ -426,7 +333,9 @@ def initiate_mpesa_payment(payment):
                 "Safaricom returned a server error."
             ) from error
 
-        raise ValueError("Safaricom returned an invalid STK response.") from error
+        raise ValueError(
+            "Safaricom returned an invalid STK response."
+        ) from error
 
     if not isinstance(result, dict):
         raise MpesaPaymentUncertainError(
@@ -495,7 +404,6 @@ def initiate_mpesa_payment(payment):
 
     return result
 
-
 # =========================================================
 # PAYMENT PAGE
 # =========================================================
@@ -509,7 +417,10 @@ def payment_page(request, order_id):
     )
 
     if order.status == Order.Status.CANCELLED:
-        messages.error(request, "Payment cannot be made for a cancelled order.")
+        messages.error(
+            request,
+            "Payment cannot be made for a cancelled order.",
+        )
         return redirect("orders:order_list")
 
     if order.payment_status == Order.PaymentStatus.PAID:
@@ -548,11 +459,17 @@ def payment_page(request, order_id):
         try:
             order_amount = Decimal(str(order.total_amount))
         except (InvalidOperation, TypeError, ValueError):
-            messages.error(request, "This order has an invalid payment amount.")
+            messages.error(
+                request,
+                "This order has an invalid payment amount.",
+            )
             return redirect("orders:order_list")
 
         if not order_amount.is_finite() or order_amount <= 0:
-            messages.error(request, "This order has an invalid payment amount.")
+            messages.error(
+                request,
+                "This order has an invalid payment amount.",
+            )
             return redirect("orders:order_list")
 
         if (
@@ -604,7 +521,11 @@ def payment_page(request, order_id):
                 method=method,
                 amount=locked_order.total_amount,
                 currency="KES",
-                phone_number=phone_number if method == Payment.Method.MPESA else "",
+                phone_number=(
+                    phone_number
+                    if method == Payment.Method.MPESA
+                    else ""
+                ),
                 status=(
                     Payment.Status.PENDING
                     if method == Payment.Method.COD
@@ -613,7 +534,9 @@ def payment_page(request, order_id):
             )
 
             locked_order.payment_status = Order.PaymentStatus.PENDING
-            locked_order.save(update_fields=["payment_status", "updated_at"])
+            locked_order.save(
+                update_fields=["payment_status", "updated_at"]
+            )
 
         if method == Payment.Method.COD:
             messages.success(
@@ -711,7 +634,10 @@ def payment_page(request, order_id):
                     payment_reference=payment.payment_reference,
                 )
 
-            messages.error(request, f"Could not initiate M-Pesa payment: {error}")
+            messages.error(
+                request,
+                f"Could not initiate M-Pesa payment: {error}",
+            )
 
             return redirect(
                 "payments:failed",
@@ -765,7 +691,6 @@ def payment_page(request, order_id):
         {"order": order, "form": form},
     )
 
-
 # =========================================================
 # EXTRACT SAFARICOM CALLBACK METADATA
 # =========================================================
@@ -793,7 +718,6 @@ def extract_mpesa_metadata(stk_callback):
             metadata[name] = item["Value"]
 
     return metadata
-
 
 # =========================================================
 # MPESA CALLBACK
@@ -975,7 +899,10 @@ def mpesa_callback(request):
                     )
 
                     return JsonResponse(
-                        {"ResultCode": 0, "ResultDesc": "Accepted for verification"},
+                        {
+                            "ResultCode": 0,
+                            "ResultDesc": "Accepted for verification",
+                        },
                         status=200,
                     )
 
@@ -1031,7 +958,10 @@ def mpesa_callback(request):
                     )
 
                     return JsonResponse(
-                        {"ResultCode": 0, "ResultDesc": "Accepted for verification"},
+                        {
+                            "ResultCode": 0,
+                            "ResultDesc": "Accepted for verification",
+                        },
                         status=200,
                     )
 
@@ -1063,7 +993,10 @@ def mpesa_callback(request):
                     )
 
                     return JsonResponse(
-                        {"ResultCode": 0, "ResultDesc": "Accepted for verification"},
+                        {
+                            "ResultCode": 0,
+                            "ResultDesc": "Accepted for verification",
+                        },
                         status=200,
                     )
 
@@ -1096,7 +1029,10 @@ def mpesa_callback(request):
                     )
 
                     return JsonResponse(
-                        {"ResultCode": 0, "ResultDesc": "Accepted for verification"},
+                        {
+                            "ResultCode": 0,
+                            "ResultDesc": "Accepted for verification",
+                        },
                         status=200,
                     )
 
@@ -1138,21 +1074,18 @@ def mpesa_callback(request):
                     ]
                 )
 
-                # -------------------------------------------------
-                # NEW: ASSIGN THE PRESELECTED RIDER AFTER PAYMENT
-                # -------------------------------------------------
-                #
-                # This does not change the M-Pesa verification.
-                # It runs only after all payment checks have passed.
-                #
-                # The rider must already have been selected during
-                # checkout and stored on this order's Delivery record.
-                #
-                # Vendor deliveries are left unchanged.
-                # COD payments do not reach this callback.
-                # -------------------------------------------------
+                # Activate the rider selected during checkout.
+                # This runs only after all payment checks have passed.
+                # Vendor deliveries are not assigned to GASLINK riders.
+                activation_succeeded = activate_paid_delivery(order)
 
-                activate_paid_delivery(order)
+                if not activation_succeeded:
+                    logger.warning(
+                        "Payment succeeded, but rider activation did not "
+                        "complete. order_id=%s payment_reference=%s",
+                        order.pk,
+                        payment.payment_reference,
+                    )
 
                 logger.info(
                     "M-PESA PAYMENT SUCCESSFUL: reference=%s "
@@ -1204,7 +1137,6 @@ def mpesa_callback(request):
             status=500,
         )
 
-
 # =========================================================
 # PAYMENT SUCCESS / PENDING PAGE
 # =========================================================
@@ -1225,7 +1157,6 @@ def payment_success(request, payment_reference):
             "order": payment.order,
         },
     )
-
 
 # =========================================================
 # PAYMENT STATUS API
@@ -1285,7 +1216,6 @@ def payment_status_api(request, payment_reference):
         }
     )
 
-
 # =========================================================
 # PAYMENT FAILED PAGE
 # =========================================================
@@ -1306,7 +1236,6 @@ def payment_failed(request, payment_reference):
             "order": payment.order,
         },
     )
-
 
 # =========================================================
 # CUSTOMER PAYMENT HISTORY

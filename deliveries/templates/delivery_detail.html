@@ -5,64 +5,305 @@
 
 {% block extra_css %}
 <style>
-    .delivery-page { max-width: 1050px; margin: auto; padding-bottom: 40px; }
-    .page-heading { margin-bottom: 22px; }
-    .page-heading h1 { color: #087443; font-size: 28px; margin-bottom: 7px; }
-    .page-heading p { color: #64748b; }
+    .delivery-page {
+        max-width: 1100px;
+        margin: auto;
+        padding: 10px 0 45px;
+    }
+
+    .page-heading {
+        margin-bottom: 24px;
+    }
+
+    .page-heading h1 {
+        color: #087443;
+        font-size: 28px;
+        margin: 0 0 7px;
+    }
+
+    .page-heading p {
+        color: #64748b;
+        margin: 0;
+    }
+
     .detail-grid {
-        display: grid; grid-template-columns: 1.3fr .7fr; gap: 20px;
+        display: grid;
+        grid-template-columns: 1.3fr .7fr;
+        gap: 20px;
+        align-items: start;
     }
+
     .detail-card {
-        background: white; border: 1px solid #e7eee9; border-radius: 12px;
-        padding: 23px; margin-bottom: 20px;
+        background: #fff;
+        border: 1px solid #e7eee9;
+        border-radius: 12px;
+        padding: 23px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, .035);
+        min-width: 0;
     }
-    .detail-card h2 { color: #087443; font-size: 19px; margin-bottom: 18px; }
+
+    .detail-card h2 {
+        color: #087443;
+        font-size: 19px;
+        margin: 0 0 18px;
+    }
+
     .info-row {
-        display: flex; justify-content: space-between; gap: 15px;
-        padding: 12px 0; border-bottom: 1px solid #edf1ee;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 15px;
+        padding: 12px 0;
+        border-bottom: 1px solid #edf1ee;
         font-size: 14px;
     }
-    .info-row:last-child { border-bottom: 0; }
-    .info-row span:first-child { color: #64748b; }
-    .info-row strong { color: #334155; text-align: right; overflow-wrap: anywhere; }
-    .status {
-        display: inline-block; padding: 6px 11px; border-radius: 20px;
-        font-size: 12px; font-weight: 700; background: #edf2f7; color: #475569;
+
+    .info-row:last-child {
+        border-bottom: 0;
     }
-    .status-delivered { background: #dcfce7; color: #166534; }
-    .status-failed, .status-cancelled { background: #fee2e2; color: #991b1b; }
-    .status-in-transit, .status-picked-up { background: #dbeafe; color: #1d4ed8; }
-    .status-assigned { background: #fef3c7; color: #92400e; }
-    .form-control, select, textarea {
-        width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1;
-        border-radius: 8px; font: inherit; margin-top: 6px;
+
+    .info-row span:first-child {
+        color: #64748b;
+        flex-shrink: 0;
+    }
+
+    .info-row strong {
+        color: #334155;
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    .status {
+        display: inline-block;
+        padding: 6px 11px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        background: #edf2f7;
+        color: #475569;
+    }
+
+    .status-delivered {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .status-failed,
+    .status-cancelled {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .status-in-transit,
+    .status-picked-up {
+        background: #dbeafe;
+        color: #1d4ed8;
+    }
+
+    .status-assigned {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-pending {
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .method-badge {
+        display: inline-block;
+        padding: 5px 10px;
+        border-radius: 20px;
+        background: #ecfdf5;
+        color: #047857;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .form-control,
+    select,
+    textarea,
+    input {
+        width: 100%;
+        padding: 11px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font: inherit;
+        margin-top: 6px;
         box-sizing: border-box;
     }
-    .form-group { margin-bottom: 16px; }
-    .form-group label { color: #334155; font-size: 14px; font-weight: 600; }
-    .submit-button {
-        border: 0; border-radius: 8px; padding: 11px 17px;
-        background: #087443; color: white; font-weight: 600; cursor: pointer;
+
+    .form-group {
+        margin-bottom: 16px;
     }
-    .submit-button:hover { background: #065f38; }
-    .errorlist { color: #b91c1c; font-size: 13px; padding-left: 18px; }
-    .notes { color: #64748b; font-size: 14px; line-height: 1.6; }
-    .tracking-link { color: #087443; font-weight: 600; text-decoration: none; }
+
+    .form-group label {
+        display: block;
+        color: #334155;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .submit-button {
+        display: inline-block;
+        border: 0;
+        border-radius: 8px;
+        padding: 11px 17px;
+        background: #087443;
+        color: white;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        font-size: 14px;
+    }
+
+    .submit-button:hover {
+        background: #065f38;
+    }
+
+    .errorlist {
+        color: #b91c1c;
+        font-size: 13px;
+        padding-left: 18px;
+    }
+
+    .notes {
+        color: #64748b;
+        font-size: 14px;
+        line-height: 1.7;
+    }
+
+    .tracking-link,
+    .map-link {
+        color: #087443;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .tracking-link:hover,
+    .map-link:hover {
+        text-decoration: underline;
+    }
+
+    .info-message {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1e40af;
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        line-height: 1.6;
+        margin-bottom: 15px;
+    }
+
+    .warning-message {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        line-height: 1.6;
+        margin-bottom: 15px;
+    }
+
+    .success-message {
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        color: #166534;
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        line-height: 1.6;
+        margin-bottom: 15px;
+    }
+
+    .rider-name {
+        color: #334155;
+        font-size: 16px;
+        font-weight: 700;
+        margin-bottom: 5px;
+    }
+
+    .section-description {
+        color: #64748b;
+        font-size: 13px;
+        line-height: 1.6;
+        margin: -8px 0 17px;
+    }
+
+    .map-button {
+        display: inline-block;
+        margin-top: 10px;
+        padding: 9px 13px;
+        background: #ecfdf5;
+        color: #047857;
+        border-radius: 7px;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .map-button:hover {
+        background: #d1fae5;
+    }
+
+    .empty-state {
+        color: #64748b;
+        background: #f8fafc;
+        border-radius: 8px;
+        padding: 13px;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
     @media(max-width: 750px) {
-        .detail-grid { grid-template-columns: 1fr; }
-        .page-heading h1 { font-size: 24px; }
+        .detail-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .page-heading h1 {
+            font-size: 24px;
+        }
+
+        .detail-card {
+            padding: 17px;
+        }
+
+        .info-row {
+            gap: 10px;
+        }
+    }
+
+    @media(max-width: 420px) {
+        .info-row {
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .info-row strong {
+            text-align: left;
+        }
     }
 </style>
 {% endblock %}
 
+
 {% block content %}
 <div class="delivery-page">
 
+    <!-- PAGE HEADING -->
     <div class="page-heading">
         <h1>Delivery Details</h1>
-        <p>Review the order, customer destination and delivery progress.</p>
+        <p>
+            Review the order, customer destination, assigned rider
+            and delivery progress.
+        </p>
     </div>
 
+
+    <!-- DELIVERY OVERVIEW -->
     <div class="detail-card">
         <h2>Delivery Overview</h2>
 
@@ -86,6 +327,15 @@
         </div>
 
         <div class="info-row">
+            <span>Delivery Method</span>
+            <strong>
+                <span class="method-badge">
+                    {{ delivery.order.get_delivery_method_display|default:delivery.order.delivery_method }}
+                </span>
+            </strong>
+        </div>
+
+        <div class="info-row">
             <span>Created</span>
             <strong>{{ delivery.created_at|date:"d M Y, H:i" }}</strong>
         </div>
@@ -100,7 +350,9 @@
             <strong>
                 {% if delivery.assigned_at %}
                     {{ delivery.assigned_at|date:"d M Y, H:i" }}
-                {% else %}Not assigned{% endif %}
+                {% else %}
+                    Not assigned
+                {% endif %}
             </strong>
         </div>
 
@@ -109,7 +361,9 @@
             <strong>
                 {% if delivery.picked_up_at %}
                     {{ delivery.picked_up_at|date:"d M Y, H:i" }}
-                {% else %}Not picked up{% endif %}
+                {% else %}
+                    Not picked up
+                {% endif %}
             </strong>
         </div>
 
@@ -118,150 +372,327 @@
             <strong>
                 {% if delivery.delivered_at %}
                     {{ delivery.delivered_at|date:"d M Y, H:i" }}
-                {% else %}Not yet delivered{% endif %}
+                {% else %}
+                    Not yet delivered
+                {% endif %}
             </strong>
         </div>
     </div>
 
+
     <div class="detail-grid">
 
+        <!-- LEFT COLUMN -->
         <div>
+
+            <!-- CUSTOMER INFORMATION -->
             <div class="detail-card">
                 <h2>Customer Information</h2>
 
                 <div class="info-row">
                     <span>Recipient</span>
-                    <strong>{{ delivery.recipient_name }}</strong>
+                    <strong>
+                        {{ delivery.recipient_name|default:"Not provided" }}
+                    </strong>
                 </div>
 
                 <div class="info-row">
                     <span>Phone Number</span>
-                    <strong>{{ delivery.delivery_phone }}</strong>
+                    <strong>
+                        {{ delivery.delivery_phone|default:"Not provided" }}
+                    </strong>
                 </div>
 
                 <div class="info-row">
                     <span>Delivery Address</span>
-                    <strong>{{ delivery.delivery_address }}</strong>
+                    <strong>
+                        {{ delivery.delivery_address|default:"Not provided" }}
+                    </strong>
                 </div>
 
                 <div class="info-row">
                     <span>Town</span>
-                    <strong>{{ delivery.delivery_town }}</strong>
+                    <strong>
+                        {{ delivery.delivery_town|default:"Not provided" }}
+                    </strong>
                 </div>
+
+                <div class="info-row">
+                    <span>GPS Coordinates</span>
+                    <strong>
+                        {% if delivery.delivery_latitude != None and delivery.delivery_longitude != None %}
+                            {{ delivery.delivery_latitude }},
+                            {{ delivery.delivery_longitude }}
+                        {% else %}
+                            Not provided
+                        {% endif %}
+                    </strong>
+                </div>
+
+                {% if delivery.has_delivery_location %}
+                    <a
+                        class="map-button"
+                        href="{{ delivery.google_maps_url }}"
+                        target="_blank"
+                        rel="noopener noreferrer">
+                        Open Customer Location in Google Maps
+                    </a>
+                {% else %}
+                    <p class="notes">
+                        The customer did not provide GPS coordinates.
+                        Use the delivery address and town to locate the destination.
+                    </p>
+                {% endif %}
             </div>
 
+
+            <!-- ORDER AND VENDOR INFORMATION -->
             <div class="detail-card">
                 <h2>Order and Vendor Information</h2>
 
                 <div class="info-row">
                     <span>Vendor</span>
-                    <strong>{{ delivery.order.vendor.business_name }}</strong>
+                    <strong>
+                        {{ delivery.order.vendor.business_name|default:"Not available" }}
+                    </strong>
                 </div>
 
                 <div class="info-row">
                     <span>Pickup Address</span>
-                    <strong>{{ delivery.pickup_address|default:"Not provided" }}</strong>
+                    <strong>
+                        {{ delivery.pickup_address|default:"Not provided" }}
+                    </strong>
                 </div>
 
                 <div class="info-row">
                     <span>Order Total</span>
-                    <strong>KSh {{ delivery.order.total_amount|floatformat:2 }}</strong>
+                    <strong>
+                        KSh {{ delivery.order.total_amount|floatformat:2 }}
+                    </strong>
                 </div>
 
                 <div class="info-row">
                     <span>Order Status</span>
-                    <strong>{{ delivery.order.get_status_display }}</strong>
+                    <strong>
+                        {{ delivery.order.get_status_display }}
+                    </strong>
+                </div>
+
+                <div class="info-row">
+                    <span>Payment Status</span>
+                    <strong>
+                        {{ delivery.order.get_payment_status_display }}
+                    </strong>
                 </div>
             </div>
 
+
+            <!-- DELIVERY FAILURE INFORMATION -->
             {% if delivery.failure_reason %}
-            <div class="detail-card">
-                <h2>Failed Delivery Information</h2>
-                <p class="notes">{{ delivery.failure_reason|linebreaksbr }}</p>
-            </div>
+                <div class="detail-card">
+                    <h2>Failed Delivery Information</h2>
+                    <p class="notes">
+                        {{ delivery.failure_reason|linebreaksbr }}
+                    </p>
+                </div>
             {% endif %}
+
         </div>
 
+
+        <!-- RIGHT COLUMN -->
         <div>
+
+            <!-- ASSIGNED RIDER -->
             <div class="detail-card">
                 <h2>Assigned Rider</h2>
 
                 {% if delivery.rider %}
-                    <p><strong>{{ delivery.rider.get_full_name|default:delivery.rider.username }}</strong></p>
-                    <p class="notes">{{ delivery.rider.phone_number|default:"No phone number provided" }}</p>
+                    <p class="rider-name">
+                        {{ delivery.rider.get_full_name|default:delivery.rider.username }}
+                    </p>
+
+                    <p class="notes">
+                        Phone:
+                        {{ delivery.rider.phone_number|default:"No phone number provided" }}
+                    </p>
+
+                    {% if delivery.status == 'ASSIGNED' or delivery.status == 'PICKED_UP' or delivery.status == 'IN_TRANSIT' %}
+                        <div class="success-message">
+                            A rider has been assigned to this delivery.
+                        </div>
+                    {% endif %}
                 {% else %}
-                    <p class="notes">No rider has been assigned to this delivery yet.</p>
+                    <div class="empty-state">
+                        No rider has been assigned to this delivery yet.
+                    </div>
                 {% endif %}
             </div>
 
+
+            <!-- RIDER ASSIGNMENT FORM -->
             {% if assignment_form %}
-            <div class="detail-card">
-                <h2>Assign Delivery Rider</h2>
+                <div class="detail-card">
+                    <h2>Assign Delivery Rider</h2>
 
-                <form method="POST"
-                      action="{% url 'deliveries:assign_delivery' delivery.pk %}">
-                    {% csrf_token %}
+                    {% if delivery.order.payment_status != 'PAID' %}
+                        <div class="warning-message">
+                            Rider assignment is available after successful
+                            payment confirmation.
+                        </div>
+                    {% elif delivery.status == 'PENDING' %}
+                        <div class="info-message">
+                            Select the rider who will handle this customer's
+                            delivery.
+                        </div>
+                    {% else %}
+                        <div class="info-message">
+                            This delivery has already progressed beyond the
+                            pending stage. Avoid changing its rider assignment.
+                        </div>
+                    {% endif %}
 
-                    {% for field in assignment_form %}
-                    <div class="form-group">
-                        {{ field.label_tag }}
-                        {{ field }}
-                        {% for error in field.errors %}
+                    <form method="POST"
+                          action="{% url 'deliveries:assign_delivery' delivery.pk %}">
+
+                        {% csrf_token %}
+
+                        <input type="hidden" name="action" value="assign_rider">
+
+                        {% for field in assignment_form %}
+                            <div class="form-group">
+                                {{ field.label_tag }}
+                                {{ field }}
+
+                                {% for error in field.errors %}
+                                    <p class="errorlist">{{ error }}</p>
+                                {% endfor %}
+                            </div>
+                        {% endfor %}
+
+                        {% for error in assignment_form.non_field_errors %}
                             <p class="errorlist">{{ error }}</p>
                         {% endfor %}
-                    </div>
-                    {% endfor %}
 
-                    {% for error in assignment_form.non_field_errors %}
-                        <p class="errorlist">{{ error }}</p>
-                    {% endfor %}
+                        <button
+                            type="submit"
+                            class="submit-button"
+                            {% if delivery.order.payment_status != 'PAID' or delivery.status != 'PENDING' %}
+                                disabled
+                            {% endif %}>
+                            Save Rider Assignment
+                        </button>
 
-                    <button type="submit" class="submit-button">
-                        Save Rider Assignment
-                    </button>
-                </form>
-            </div>
+                    </form>
+                </div>
             {% endif %}
 
+
+            <!-- DELIVERY STATUS UPDATE -->
             {% if status_form %}
-            <div class="detail-card">
-                <h2>Update Delivery Progress</h2>
+                <div class="detail-card">
+                    <h2>Update Delivery Progress</h2>
 
-                <form method="POST"
-                      action="{% url 'deliveries:update_delivery_status' delivery.pk %}">
-                    {% csrf_token %}
+                    {% if delivery.status == 'PENDING' %}
+                        <div class="warning-message">
+                            This delivery is currently pending.
+                            {% if delivery.order.payment_status != 'PAID' %}
+                                Wait until the order payment is confirmed.
+                            {% elif not delivery.rider %}
+                                Wait until a rider is assigned.
+                            {% else %}
+                                The delivery must be activated before
+                                the rider can collect the order.
+                            {% endif %}
+                        </div>
 
-                    {% for field in status_form %}
-                    <div class="form-group">
-                        {{ field.label_tag }}
-                        {{ field }}
-                        {% for error in field.errors %}
+                    {% elif delivery.status == 'ASSIGNED' %}
+                        <div class="info-message">
+                            The delivery has been assigned.
+                            The rider can now confirm collection of the order.
+                        </div>
+
+                    {% elif delivery.status == 'PICKED_UP' %}
+                        <div class="info-message">
+                            The order has been picked up.
+                            Update the delivery to in transit when travelling
+                            to the customer's destination.
+                        </div>
+
+                    {% elif delivery.status == 'IN_TRANSIT' %}
+                        <div class="success-message">
+                            The delivery is in transit.
+                            Confirm delivery after handing the order to
+                            the customer.
+                        </div>
+
+                    {% elif delivery.status == 'DELIVERED' %}
+                        <div class="success-message">
+                            This order has been successfully delivered.
+                        </div>
+
+                    {% elif delivery.status == 'FAILED' %}
+                        <div class="warning-message">
+                            This delivery has been marked as failed.
+                        </div>
+
+                    {% elif delivery.status == 'CANCELLED' %}
+                        <div class="warning-message">
+                            This delivery has been cancelled.
+                        </div>
+                    {% endif %}
+
+                    <form method="POST"
+                          action="{% url 'deliveries:update_delivery_status' delivery.pk %}">
+
+                        {% csrf_token %}
+
+                        <input type="hidden" name="action" value="update_status">
+
+                        {% for field in status_form %}
+                            <div class="form-group">
+                                {{ field.label_tag }}
+                                {{ field }}
+
+                                {% for error in field.errors %}
+                                    <p class="errorlist">{{ error }}</p>
+                                {% endfor %}
+                            </div>
+                        {% endfor %}
+
+                        {% for error in status_form.non_field_errors %}
                             <p class="errorlist">{{ error }}</p>
                         {% endfor %}
-                    </div>
-                    {% endfor %}
 
-                    {% for error in status_form.non_field_errors %}
-                        <p class="errorlist">{{ error }}</p>
-                    {% endfor %}
+                        {% if delivery.status != 'DELIVERED' and delivery.status != 'FAILED' and delivery.status != 'CANCELLED' %}
+                            <button type="submit" class="submit-button">
+                                Update Delivery
+                            </button>
+                        {% endif %}
 
-                    <button type="submit" class="submit-button">
-                        Update Delivery
-                    </button>
-                </form>
-            </div>
+                    </form>
+                </div>
             {% endif %}
 
+
+            <!-- CUSTOMER TRACKING -->
             <div class="detail-card">
                 <h2>Customer Tracking</h2>
-                <p class="notes">Use the tracking reference to access this delivery's tracking page.</p>
+
+                <p class="notes">
+                    Use the tracking reference to view this delivery's
+                    current progress.
+                </p>
+
                 <a class="tracking-link"
                    href="{% url 'deliveries:delivery_tracking' delivery.tracking_number %}">
-                    Open Tracking Page
+                    Open Delivery Tracking
                 </a>
             </div>
+
         </div>
 
     </div>
+
 </div>
 {% endblock %}
