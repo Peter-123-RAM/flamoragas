@@ -8,7 +8,8 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db import transaction, IntegrityError
+from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -19,15 +20,104 @@ from vendors.models import Vendor
 from .forms import CheckoutForm
 from .models import Order, OrderItem
 
+
 User = get_user_model()
 
 logger = logging.getLogger(__name__)
+
 
 # =========================================================
 # CART CONFIGURATION
 # =========================================================
 
 CART_SESSION_ID = 'gaslink_cart'
+
+
+# =========================================================
+# STOCK AVAILABILITY HELPERS
+# =========================================================
+
+def get_reserved_quantities(product_ids):
+    """
+    Calculate stock reserved by unfinished orders.
+
+    Stock is NOT deducted during checkout.
+
+    Instead:
+        Physical stock = stock_quantity
+        Reserved stock = quantities in unfinished orders
+        Available stock = physical stock - reserved stock
+
+    Completed orders no longer reserve stock because their
+    quantities have already been deducted during delivery.
+
+    Failed and cancelled orders/deliveries release reservations.
+    """
+
+    if not product_ids:
+        return {}
+
+    active_order_statuses = [
+        Order.Status.PENDING,
+        Order.Status.CONFIRMED,
+        Order.Status.PROCESSING,
+        Order.Status.READY,
+    ]
+
+    inactive_payment_statuses = [
+        Order.PaymentStatus.FAILED,
+        Order.PaymentStatus.REFUNDED,
+    ]
+
+    reserved_items = (
+        OrderItem.objects
+        .filter(
+            product_id__in=product_ids,
+            order__status__in=active_order_statuses,
+        )
+        .exclude(
+            order__payment_status__in=inactive_payment_statuses
+        )
+        .filter(
+            Q(order__delivery__isnull=True)
+            | ~Q(
+                order__delivery__status__in=[
+                    'FAILED',
+                    'CANCELLED',
+                ]
+            )
+        )
+        .values('product_id')
+        .annotate(
+            reserved_quantity=Sum('quantity')
+        )
+    )
+
+    return {
+        item['product_id']: item['reserved_quantity'] or 0
+        for item in reserved_items
+    }
+
+
+def get_available_stock(product, reserved_quantities=None):
+    """
+    Calculate stock available for new customer orders.
+
+    Available stock = physical stock - reserved stock.
+    """
+
+    if reserved_quantities is None:
+        reserved_quantities = get_reserved_quantities(
+            [product.pk]
+        )
+
+    reserved = reserved_quantities.get(product.pk, 0)
+
+    return max(
+        product.stock_quantity - reserved,
+        0
+    )
+
 
 # =========================================================
 # CART HELPERS
@@ -39,6 +129,7 @@ def get_cart(request):
     cart = request.session.get(CART_SESSION_ID, {})
 
     return cart if isinstance(cart, dict) else {}
+
 
 def get_cart_products(cart):
     """
@@ -60,16 +151,20 @@ def get_cart_products(cart):
         id__in=product_ids,
         is_available=True,
         stock_quantity__gt=0,
-        vendor__status=Vendor.Status.APPROVED
+        vendor__status=Vendor.Status.APPROVED,
     ).select_related(
         'vendor',
-        'category'
+        'category',
     )
 
     product_map = {
         product.id: product
         for product in products
     }
+
+    reserved_quantities = get_reserved_quantities(
+        list(product_map.keys())
+    )
 
     cart_items = []
     vendor_groups = defaultdict(list)
@@ -80,10 +175,19 @@ def get_cart_products(cart):
         try:
             product = product_map.get(int(product_id))
             quantity = int(quantity)
+
         except (TypeError, ValueError):
             continue
 
         if not product or quantity < 1:
+            continue
+
+        available_quantity = get_available_stock(
+            product,
+            reserved_quantities,
+        )
+
+        if available_quantity < 1:
             continue
 
         line_total = product.price * quantity
@@ -92,13 +196,17 @@ def get_cart_products(cart):
             'product': product,
             'quantity': quantity,
             'line_total': line_total,
+            'available_quantity': available_quantity,
         }
 
         cart_items.append(item)
+
         vendor_groups[product.vendor].append(item)
+
         subtotal += line_total
 
     return cart_items, vendor_groups, subtotal
+
 
 # =========================================================
 # SHOPPING CART
@@ -122,7 +230,6 @@ def cart_view(request):
     }
 
     if cleaned_cart != cart:
-
         request.session[CART_SESSION_ID] = cleaned_cart
         request.session.modified = True
 
@@ -138,6 +245,7 @@ def cart_view(request):
 
     return render(request, 'cart.html', context)
 
+
 # =========================================================
 # ADD PRODUCT TO CART
 # =========================================================
@@ -149,11 +257,16 @@ def add_to_cart(request, product_id):
         Product.objects.select_related('vendor'),
         pk=product_id,
         is_available=True,
-        vendor__status=Vendor.Status.APPROVED
+        vendor__status=Vendor.Status.APPROVED,
     )
 
-    if product.stock_quantity < 1:
+    cart = get_cart(request)
 
+    product_key = str(product.id)
+
+    available_quantity = get_available_stock(product)
+
+    if available_quantity < 1:
         messages.error(
             request,
             'This product is currently out of stock.'
@@ -161,12 +274,8 @@ def add_to_cart(request, product_id):
 
         return redirect(
             'products:detail',
-            pk=product.pk
+            pk=product.pk,
         )
-
-    cart = get_cart(request)
-
-    product_key = str(product.id)
 
     try:
         quantity = int(request.POST.get('quantity', 1))
@@ -183,11 +292,10 @@ def add_to_cart(request, product_id):
 
     new_quantity = current_quantity + quantity
 
-    if new_quantity > product.stock_quantity:
-
+    if new_quantity > available_quantity:
         messages.error(
             request,
-            f'Only {product.stock_quantity} units are currently available.'
+            f'Only {available_quantity} units are currently available.'
         )
 
         return redirect('orders:cart')
@@ -204,6 +312,7 @@ def add_to_cart(request, product_id):
 
     return redirect('orders:cart')
 
+
 # =========================================================
 # UPDATE CART
 # =========================================================
@@ -216,7 +325,6 @@ def update_cart(request, product_id):
     product_key = str(product_id)
 
     if product_key not in cart:
-
         messages.error(
             request,
             'This product is not in your cart.'
@@ -227,7 +335,6 @@ def update_cart(request, product_id):
     try:
         quantity = int(request.POST.get('quantity', 1))
     except (TypeError, ValueError):
-
         messages.error(
             request,
             'Enter a valid quantity.'
@@ -236,28 +343,27 @@ def update_cart(request, product_id):
         return redirect('orders:cart')
 
     product = get_object_or_404(
-        Product,
+        Product.objects.select_related('vendor'),
         pk=product_id,
         is_available=True,
-        vendor__status=Vendor.Status.APPROVED
+        vendor__status=Vendor.Status.APPROVED,
     )
 
-    if quantity < 1:
+    available_quantity = get_available_stock(product)
 
+    if quantity < 1:
         messages.error(
             request,
             'Quantity must be at least 1.'
         )
 
-    elif quantity > product.stock_quantity:
-
+    elif quantity > available_quantity:
         messages.error(
             request,
-            f'Only {product.stock_quantity} units are available.'
+            f'Only {available_quantity} units are available.'
         )
 
     else:
-
         cart[product_key] = quantity
 
         request.session[CART_SESSION_ID] = cart
@@ -269,6 +375,7 @@ def update_cart(request, product_id):
         )
 
     return redirect('orders:cart')
+
 
 # =========================================================
 # REMOVE PRODUCT FROM CART
@@ -282,7 +389,6 @@ def remove_from_cart(request, product_id):
     product_key = str(product_id)
 
     if product_key in cart:
-
         del cart[product_key]
 
         request.session[CART_SESSION_ID] = cart
@@ -294,6 +400,7 @@ def remove_from_cart(request, product_id):
         )
 
     return redirect('orders:cart')
+
 
 # =========================================================
 # CHECKOUT HELPERS
@@ -316,7 +423,7 @@ def get_checkout_order_data(form):
         'delivery_notes': cleaned_data.get('delivery_notes', ''),
         'delivery_method': cleaned_data.get(
             'delivery_method',
-            Order.DeliveryMethod.RIDER
+            Order.DeliveryMethod.RIDER,
         ),
     }
 
@@ -329,14 +436,13 @@ def get_checkout_order_data(form):
         'delivery_latitude',
         'delivery_longitude',
     ):
-
         if coordinate_field in order_field_names:
-
             order_data[coordinate_field] = cleaned_data.get(
                 coordinate_field
             )
 
     return order_data
+
 
 def get_selected_rider(form, vendor):
     """
@@ -351,6 +457,7 @@ def get_selected_rider(form, vendor):
         return None
 
     return form.cleaned_data.get(field_name)
+
 
 def validate_selected_rider(rider):
     """
@@ -369,7 +476,7 @@ def validate_selected_rider(rider):
         verified_rider = User.objects.select_for_update().get(
             pk=rider.pk,
             role='RIDER',
-            is_active=True
+            is_active=True,
         )
 
     except User.DoesNotExist:
@@ -380,6 +487,7 @@ def validate_selected_rider(rider):
 
     return verified_rider
 
+
 # =========================================================
 # PAID ORDER DELIVERY ACTIVATION
 # =========================================================
@@ -388,120 +496,105 @@ def activate_paid_delivery(order):
     """
     Activate a rider delivery after successful payment.
 
-    This function is called by the payment callback after
-    payment verification has succeeded.
+    Payment processing remains responsible for verifying payment
+    and updating the order's payment status.
 
-    It does not mark an order as paid. Payment processing
-    remains responsible for verifying and updating payment
-    information before calling this function.
+    This function only activates the delivery after payment succeeds.
     """
 
     from deliveries.models import Delivery
 
     try:
-
         with transaction.atomic():
 
-            # Obtain the latest locked order record.
             locked_order = Order.objects.select_for_update().get(
                 pk=order.pk
             )
 
-            # Never activate delivery before confirmed payment.
-            if locked_order.payment_status != Order.PaymentStatus.PAID:
-
+            if (
+                locked_order.payment_status
+                != Order.PaymentStatus.PAID
+            ):
                 logger.warning(
                     'Delivery activation skipped for order %s: '
                     'order is not marked as paid.',
-                    locked_order.pk
+                    locked_order.pk,
                 )
 
                 return False
 
-            # Vendor-managed deliveries do not require a GASLINK rider.
-            if locked_order.delivery_method != Order.DeliveryMethod.RIDER:
-
+            if (
+                locked_order.delivery_method
+                != Order.DeliveryMethod.RIDER
+            ):
                 logger.info(
                     'Delivery activation skipped for order %s: '
                     'delivery is managed by the vendor.',
-                    locked_order.pk
+                    locked_order.pk,
                 )
 
                 return False
 
-            # Lock the delivery associated with this order.
             try:
-
                 delivery = Delivery.objects.select_for_update().get(
                     order=locked_order
                 )
 
             except Delivery.DoesNotExist:
-
                 logger.error(
                     'Delivery activation failed for order %s: '
                     'no delivery record exists.',
-                    locked_order.pk
+                    locked_order.pk,
                 )
 
                 return False
 
-            # Do not activate an already assigned delivery twice.
             if delivery.status == Delivery.Status.ASSIGNED:
-
                 logger.info(
                     'Delivery %s for order %s is already assigned.',
                     delivery.pk,
-                    locked_order.pk
+                    locked_order.pk,
                 )
 
                 return True
 
-            # Only pending deliveries can be activated.
             if delivery.status != Delivery.Status.PENDING:
-
                 logger.warning(
                     'Delivery activation skipped for order %s: '
                     'unexpected delivery status %s.',
                     locked_order.pk,
-                    delivery.status
+                    delivery.status,
                 )
 
                 return False
 
-            # Checkout must already have saved the selected rider.
             selected_rider = delivery.rider
 
             if selected_rider is None:
-
                 logger.error(
                     'Delivery activation failed for order %s: '
                     'no rider was selected during checkout.',
-                    locked_order.pk
+                    locked_order.pk,
                 )
 
                 return False
 
-            # Verify the rider is still eligible.
             try:
-
                 selected_rider = User.objects.get(
                     pk=selected_rider.pk,
                     role='RIDER',
-                    is_active=True
+                    is_active=True,
                 )
 
             except User.DoesNotExist:
-
                 logger.error(
                     'Delivery activation failed for order %s: '
                     'selected rider is inactive or no longer a rider.',
-                    locked_order.pk
+                    locked_order.pk,
                 )
 
                 return False
 
-            # Use the existing Delivery model assignment workflow.
             delivery.assign_rider(selected_rider)
 
             logger.info(
@@ -509,29 +602,28 @@ def activate_paid_delivery(order):
                 'Assigned rider: %s.',
                 delivery.pk,
                 locked_order.pk,
-                selected_rider.username
+                selected_rider.username,
             )
 
             return True
 
     except (ValidationError, IntegrityError):
-
         logger.exception(
             'Delivery activation encountered a validation or '
             'database error for order %s.',
-            order.pk
+            order.pk,
         )
 
         return False
 
     except Exception:
-
         logger.exception(
             'Unexpected error while activating delivery for order %s.',
-            order.pk
+            order.pk,
         )
 
         return False
+
 
 # =========================================================
 # CHECKOUT
@@ -543,7 +635,6 @@ def checkout(request):
     cart = get_cart(request)
 
     if not cart:
-
         messages.warning(
             request,
             'Your shopping cart is empty.'
@@ -554,7 +645,6 @@ def checkout(request):
     cart_items, vendor_groups, subtotal = get_cart_products(cart)
 
     if not cart_items:
-
         request.session[CART_SESSION_ID] = {}
         request.session.modified = True
 
@@ -572,13 +662,11 @@ def checkout(request):
             request.user.get_full_name()
             or request.user.username
         ),
-
         'delivery_phone': getattr(
             request.user,
             'phone_number',
-            ''
+            '',
         ),
-
         'delivery_town': (
             getattr(request.user, 'city', '')
             or 'Kisii'
@@ -590,17 +678,15 @@ def checkout(request):
     # -----------------------------------------------------
 
     if request.method == 'POST':
-
         form = CheckoutForm(
             request.POST,
-            vendor_groups=vendor_groups
+            vendor_groups=vendor_groups,
         )
 
     else:
-
         form = CheckoutForm(
             initial=initial_data,
-            vendor_groups=vendor_groups
+            vendor_groups=vendor_groups,
         )
 
     # -----------------------------------------------------
@@ -612,13 +698,12 @@ def checkout(request):
         created_orders = []
 
         try:
-
             from deliveries.models import Delivery
 
             with transaction.atomic():
 
                 # -----------------------------------------
-                # LOCK PRODUCTS
+                # LOCK PRODUCTS IN A CONSISTENT ORDER
                 # -----------------------------------------
 
                 product_ids = sorted({
@@ -640,7 +725,15 @@ def checkout(request):
                 }
 
                 # -----------------------------------------
-                # VALIDATE PRODUCTS AND STOCK
+                # CALCULATE EXISTING RESERVATIONS
+                # -----------------------------------------
+
+                reserved_quantities = get_reserved_quantities(
+                    product_ids
+                )
+
+                # -----------------------------------------
+                # VALIDATE PRODUCTS AND AVAILABLE STOCK
                 # -----------------------------------------
 
                 validated_items = []
@@ -653,7 +746,6 @@ def checkout(request):
                     product = locked_map.get(product_id)
 
                     if not product:
-
                         raise ValidationError(
                             'One or more products no longer exist. '
                             'Please review your cart.'
@@ -663,26 +755,28 @@ def checkout(request):
                         not product.is_available
                         or product.vendor.status != Vendor.Status.APPROVED
                     ):
-
                         raise ValidationError(
                             f'{product.name} is no longer available.'
                         )
 
                     if quantity < 1:
-
                         raise ValidationError(
                             f'Invalid quantity for {product.name}.'
                         )
 
-                    if quantity > product.stock_quantity:
+                    available_quantity = get_available_stock(
+                        product,
+                        reserved_quantities,
+                    )
 
+                    if quantity > available_quantity:
                         raise ValidationError(
-                            f'Insufficient stock for {product.name}. '
-                            f'Available quantity: {product.stock_quantity}.'
+                            f'Insufficient available stock for '
+                            f'{product.name}. Available quantity: '
+                            f'{available_quantity}. Please update your cart.'
                         )
 
                     if product.price <= Decimal('0.00'):
-
                         raise ValidationError(
                             f'{product.name} has an invalid selling price.'
                         )
@@ -698,7 +792,6 @@ def checkout(request):
                 grouped_items = defaultdict(list)
 
                 for product, quantity in validated_items:
-
                     grouped_items[product.vendor_id].append(
                         (product, quantity)
                     )
@@ -712,7 +805,7 @@ def checkout(request):
                 delivery_method = order_data['delivery_method']
 
                 # -----------------------------------------
-                # CREATE SEPARATE ORDER FOR EACH VENDOR
+                # CREATE ONE ORDER PER VENDOR
                 # -----------------------------------------
 
                 for vendor_id, items in grouped_items.items():
@@ -728,7 +821,7 @@ def checkout(request):
                             product.price * quantity
                             for product, quantity in items
                         ),
-                        Decimal('0.00')
+                        Decimal('0.00'),
                     )
 
                     delivery_fee = Decimal('0.00')
@@ -736,13 +829,12 @@ def checkout(request):
                     order_total = order_subtotal + delivery_fee
 
                     if order_total <= Decimal('0.00'):
-
                         raise ValidationError(
                             'The order total must be greater than zero.'
                         )
 
                     # -------------------------------------
-                    # GET RIDER SELECTED FOR THIS VENDOR
+                    # VALIDATE SELECTED RIDER
                     # -------------------------------------
 
                     selected_rider = None
@@ -751,7 +843,7 @@ def checkout(request):
 
                         selected_rider = get_selected_rider(
                             form,
-                            vendor
+                            vendor,
                         )
 
                         selected_rider = validate_selected_rider(
@@ -775,27 +867,39 @@ def checkout(request):
                     # CREATE DELIVERY
                     # -------------------------------------
 
-                    delivery = Delivery(
-                        order=order,
-                        rider=selected_rider,
-                        status=Delivery.Status.PENDING,
-                        recipient_name=order.recipient_name,
-                        delivery_phone=order.delivery_phone,
-                        delivery_address=order.delivery_address,
-                        delivery_town=order.delivery_town,
-                        delivery_latitude=form.cleaned_data.get(
-                            'delivery_latitude'
-                        ),
-                        delivery_longitude=form.cleaned_data.get(
-                            'delivery_longitude'
-                        ),
-                    )
+                    delivery_data = {
+                        'order': order,
+                        'rider': selected_rider,
+                        'status': Delivery.Status.PENDING,
+                        'recipient_name': order.recipient_name,
+                        'delivery_phone': order.delivery_phone,
+                        'delivery_address': order.delivery_address,
+                        'delivery_town': order.delivery_town,
+                    }
+
+                    # Include GPS coordinates only if the
+                    # Delivery model actually has those fields.
+                    delivery_field_names = {
+                        field.name
+                        for field in Delivery._meta.concrete_fields
+                    }
+
+                    for coordinate_field in (
+                        'delivery_latitude',
+                        'delivery_longitude',
+                    ):
+                        if coordinate_field in delivery_field_names:
+                            delivery_data[coordinate_field] = (
+                                form.cleaned_data.get(coordinate_field)
+                            )
+
+                    delivery = Delivery(**delivery_data)
 
                     delivery.full_clean()
                     delivery.save()
 
                     # -------------------------------------
-                    # CREATE ORDER ITEMS AND UPDATE STOCK
+                    # CREATE ORDER ITEMS
                     # -------------------------------------
 
                     for product, quantity in items:
@@ -811,30 +915,22 @@ def checkout(request):
                             line_total=line_total,
                         )
 
-                        product.stock_quantity -= quantity
-
-                        if product.stock_quantity == 0:
-                            product.is_available = False
-
-                        product.save(
-                            update_fields=[
-                                'stock_quantity',
-                                'is_available',
-                                'updated_at',
-                            ]
-                        )
+                        # IMPORTANT:
+                        # Do not deduct physical stock here.
+                        #
+                        # The OrderItem reserves the quantity.
+                        # Stock is deducted only after successful
+                        # delivery through Delivery.mark_as_delivered().
 
                     created_orders.append(order)
 
             # -------------------------------------------------
-            # TRANSACTION COMPLETED SUCCESSFULLY
+            # CHECKOUT TRANSACTION COMPLETED
             # -------------------------------------------------
 
             request.session[CART_SESSION_ID] = {}
 
-            request.session[
-                'gaslink_success_order_ids'
-            ] = [
+            request.session['gaslink_success_order_ids'] = [
                 order.id
                 for order in created_orders
             ]
@@ -848,10 +944,9 @@ def checkout(request):
             )
 
             if len(created_orders) == 1:
-
                 return redirect(
                     'payments:pay',
-                    order_id=created_orders[0].id
+                    order_id=created_orders[0].id,
                 )
 
             return redirect('orders:success')
@@ -861,6 +956,19 @@ def checkout(request):
             messages.error(
                 request,
                 ' '.join(error.messages)
+            )
+
+        except IntegrityError:
+            logger.exception(
+                'Database error occurred while creating checkout orders '
+                'for customer %s.',
+                request.user.pk,
+            )
+
+            messages.error(
+                request,
+                'We could not complete your order because of a database '
+                'conflict. Please review your cart and try again.'
             )
 
     # -----------------------------------------------------
@@ -879,8 +987,9 @@ def checkout(request):
     return render(
         request,
         'checkout.html',
-        context
+        context,
     )
+
 
 # =========================================================
 # ORDER SUCCESS
@@ -892,11 +1001,10 @@ def order_success(request):
 
     order_ids = request.session.get(
         'gaslink_success_order_ids',
-        []
+        [],
     )
 
     if not isinstance(order_ids, (list, tuple)) or not order_ids:
-
         messages.info(
             request,
             'No recent order confirmation was found. '
@@ -907,14 +1015,14 @@ def order_success(request):
 
     retrieved_orders = Order.objects.filter(
         id__in=order_ids,
-        customer=request.user
+        customer=request.user,
     ).select_related(
         'vendor',
         'customer',
         'delivery',
-        'delivery__rider'
+        'delivery__rider',
     ).prefetch_related(
-        'items'
+        'items',
     )
 
     orders_by_id = {
@@ -929,7 +1037,6 @@ def order_success(request):
     ]
 
     if not orders:
-
         messages.info(
             request,
             'Your recent orders could not be found. '
@@ -946,8 +1053,9 @@ def order_success(request):
     return render(
         request,
         'order_success.html',
-        context
+        context,
     )
+
 
 # =========================================================
 # CUSTOMER ORDER HISTORY
@@ -957,13 +1065,13 @@ def order_success(request):
 def order_list(request):
 
     orders = Order.objects.filter(
-        customer=request.user
+        customer=request.user,
     ).select_related(
         'vendor',
         'delivery',
-        'delivery__rider'
+        'delivery__rider',
     ).prefetch_related(
-        'items'
+        'items',
     )
 
     return render(
@@ -971,8 +1079,9 @@ def order_list(request):
         'order_list.html',
         {
             'orders': orders,
-        }
+        },
     )
+
 
 # =========================================================
 # CUSTOMER ORDER DETAIL
@@ -986,12 +1095,12 @@ def order_detail(request, pk):
             'vendor',
             'customer',
             'delivery',
-            'delivery__rider'
+            'delivery__rider',
         ).prefetch_related(
-            'items'
+            'items',
         ),
         pk=pk,
-        customer=request.user
+        customer=request.user,
     )
 
     context = {
@@ -1002,8 +1111,9 @@ def order_detail(request, pk):
     return render(
         request,
         'order_detail.html',
-        context
+        context,
     )
+
 
 # =========================================================
 # VENDOR ORDER HISTORY
@@ -1019,19 +1129,18 @@ def vendor_order_list(request):
         raise Http404('Vendor profile not found.')
 
     if vendor.status != Vendor.Status.APPROVED:
-
         raise Http404(
             'Vendor account is not approved.'
         )
 
     orders = Order.objects.filter(
-        vendor=vendor
+        vendor=vendor,
     ).select_related(
         'customer',
         'delivery',
-        'delivery__rider'
+        'delivery__rider',
     ).prefetch_related(
-        'items'
+        'items',
     )
 
     context = {
@@ -1042,8 +1151,9 @@ def vendor_order_list(request):
     return render(
         request,
         'order_list.html',
-        context
+        context,
     )
+
 
 # =========================================================
 # VENDOR ORDER DETAIL
@@ -1059,7 +1169,6 @@ def vendor_order_detail(request, pk):
         raise Http404('Vendor profile not found.')
 
     if vendor.status != Vendor.Status.APPROVED:
-
         raise Http404(
             'Vendor account is not approved.'
         )
@@ -1069,12 +1178,12 @@ def vendor_order_detail(request, pk):
             'vendor',
             'customer',
             'delivery',
-            'delivery__rider'
+            'delivery__rider',
         ).prefetch_related(
-            'items'
+            'items',
         ),
         pk=pk,
-        vendor=vendor
+        vendor=vendor,
     )
 
     context = {
@@ -1086,5 +1195,5 @@ def vendor_order_detail(request, pk):
     return render(
         request,
         'order_detail.html',
-        context
+        context,
     )

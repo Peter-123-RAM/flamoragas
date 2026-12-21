@@ -136,14 +136,244 @@
         margin: 0;
     }
 
-    .primary-action {
+    .primary-action,
+    .orders-action {
         border-color: #b9dfca;
         background: #f8fcf9;
     }
 
-    .orders-action {
-        border-color: #b9dfca;
+    /* Product management */
+
+    .products-section {
+        margin-top: 15px;
+    }
+
+    .product-summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+
+    .product-summary-card {
+        background: #fff;
+        padding: 17px;
+        border: 1px solid #e9eeeb;
+        border-radius: 10px;
+    }
+
+    .product-summary-card p {
+        color: #718096;
+        font-size: 13px;
+        margin-bottom: 7px;
+    }
+
+    .product-summary-card h3 {
+        color: #087443;
+        font-size: 23px;
+    }
+
+    .vendor-products-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 20px;
+    }
+
+    .vendor-product-card {
+        background: #fff;
+        border: 1px solid #e7eee9;
+        border-radius: 13px;
+        overflow: hidden;
+        box-shadow: 0 3px 12px rgba(0,0,0,0.04);
+    }
+
+    .product-image {
+        width: 100%;
+        height: 190px;
+        object-fit: cover;
+        background: #f1f5f2;
+        display: block;
+    }
+
+    .product-image-placeholder {
+        height: 190px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #e8f5ee;
+        color: #087443;
+        font-size: 48px;
+    }
+
+    .product-card-body {
+        padding: 19px;
+    }
+
+    .product-card-body h3 {
+        color: #263238;
+        font-size: 18px;
+        margin-bottom: 7px;
+        overflow-wrap: anywhere;
+    }
+
+    .product-category {
+        color: #718096;
+        font-size: 13px;
+        margin-bottom: 12px;
+    }
+
+    .product-price {
+        color: #087443;
+        font-size: 20px;
+        font-weight: 700;
+        margin-bottom: 13px;
+    }
+
+    .product-status {
+        display: inline-block;
+        padding: 6px 10px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 14px;
+    }
+
+    .status-available {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .status-out {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-removed {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .stock-information {
+        background: #f8faf9;
+        border: 1px solid #edf0ed;
+        padding: 13px;
+        border-radius: 9px;
+        margin-bottom: 15px;
+    }
+
+    .stock-information p {
+        color: #475569;
+        font-size: 14px;
+        margin: 0;
+    }
+
+    .stock-information strong {
+        color: #087443;
+        font-size: 18px;
+    }
+
+    .stock-form {
+        margin-bottom: 15px;
+    }
+
+    .stock-form label {
+        display: block;
+        color: #374151;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 7px;
+    }
+
+    .stock-form input {
+        width: 100%;
+        padding: 11px;
+        border: 1px solid #dce5df;
+        border-radius: 7px;
+        font-size: 15px;
+        margin-bottom: 10px;
+        box-sizing: border-box;
+    }
+
+    .stock-form input:focus {
+        outline: none;
+        border-color: #087443;
+    }
+
+    .product-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+    }
+
+    .product-btn {
+        display: inline-block;
+        text-align: center;
+        padding: 10px 13px;
+        border: none;
+        border-radius: 7px;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .btn-stock {
+        background: #087443;
+        color: #fff;
+        width: 100%;
+    }
+
+    .btn-edit {
+        background: #e8f5ee;
+        color: #087443;
+        flex: 1;
+    }
+
+    .btn-remove {
+        background: #fee2e2;
+        color: #991b1b;
+        flex: 1;
+    }
+
+    .btn-restore {
+        background: #dcfce7;
+        color: #166534;
+        flex: 1;
+    }
+
+    .empty-products {
         background: #f8fcf9;
+        border: 1px dashed #b9dfca;
+        border-radius: 12px;
+        padding: 35px 20px;
+        text-align: center;
+    }
+
+    .empty-products h3 {
+        color: #087443;
+        margin-bottom: 9px;
+    }
+
+    .empty-products p {
+        color: #718096;
+        margin-bottom: 17px;
+    }
+
+    .empty-products a {
+        display: inline-block;
+        background: #087443;
+        color: #fff;
+        padding: 11px 17px;
+        border-radius: 7px;
+        text-decoration: none;
+        font-weight: 600;
+    }
+
+    .dashboard-message {
+        padding: 12px 15px;
+        border-radius: 8px;
+        margin-bottom: 12px;
+        font-size: 14px;
     }
 
     @media (max-width: 600px) {
@@ -162,6 +392,10 @@
         .section-heading {
             font-size: 19px;
         }
+
+        .vendor-products-grid {
+            grid-template-columns: 1fr;
+        }
     }
 </style>
 {% endblock %}
@@ -173,8 +407,20 @@
     <!-- Dashboard Heading -->
     <div class="dashboard-heading">
         <h1>Vendor Dashboard</h1>
-        <p>Manage your LPG business, products and customer orders on GASLINK KISII.</p>
+        <p>
+            Manage your LPG business, products and customer orders
+            on GASLINK KISII.
+        </p>
     </div>
+
+    <!-- Django Messages -->
+    {% if messages %}
+        {% for message in messages %}
+            <div class="dashboard-message {{ message.tags }}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
 
     <!-- Welcome Section -->
     <div class="welcome-card">
@@ -203,7 +449,7 @@
 
         <div class="stat-card">
             <p>Business Location</p>
-            <h2>{{ vendor.town }}</h2>
+            <h2>{{ vendor.town|default:"Not specified" }}</h2>
         </div>
 
         <div class="stat-card">
@@ -211,10 +457,234 @@
             <h2>{{ vendor.created_at|date:"M Y" }}</h2>
         </div>
 
+        <div class="stat-card">
+            <p>Total Products</p>
+            <h2>{{ product_count|default:0 }}</h2>
+        </div>
+
     </div>
 
     <!-- Product Management -->
-    <h2 class="section-heading">Products Management</h2>
+    <div class="products-section">
+
+        <h2 class="section-heading">Product Stock Management</h2>
+
+        <div class="product-summary">
+
+            <div class="product-summary-card">
+                <p>Total Products</p>
+                <h3>{{ product_count|default:0 }}</h3>
+            </div>
+
+            <div class="product-summary-card">
+                <p>Available Products</p>
+                <h3>{{ available_products|default:0 }}</h3>
+            </div>
+
+            <div class="product-summary-card">
+                <p>Out of Stock</p>
+                <h3>{{ out_of_stock_products|default:0 }}</h3>
+            </div>
+
+            <div class="product-summary-card">
+                <p>Removed from Sale</p>
+                <h3>{{ unavailable_products|default:0 }}</h3>
+            </div>
+
+        </div>
+
+        {% if products %}
+
+            <div class="vendor-products-grid">
+
+                {% for product in products %}
+
+                    <div class="vendor-product-card">
+
+                        <!-- Product Image -->
+                        {% if product.image %}
+                            <img
+                                src="{{ product.image.url }}"
+                                alt="{{ product.name }}"
+                                class="product-image"
+                            >
+                        {% else %}
+                            <div class="product-image-placeholder">
+                                LPG
+                            </div>
+                        {% endif %}
+
+                        <div class="product-card-body">
+
+                            <h3>{{ product.name }}</h3>
+
+                            <p class="product-category">
+                                {{ product.category.name }}
+                                {% if product.brand %}
+                                    | {{ product.brand }}
+                                {% endif %}
+                            </p>
+
+                            <p class="product-price">
+                                KSh {{ product.price|floatformat:2 }}
+                            </p>
+
+                            <!-- Product Availability -->
+                            {% if not product.is_available %}
+
+                                <span class="product-status status-removed">
+                                    Removed from Sale
+                                </span>
+
+                            {% elif product.stock_quantity <= 0 %}
+
+                                <span class="product-status status-out">
+                                    Out of Stock
+                                </span>
+
+                            {% else %}
+
+                                <span class="product-status status-available">
+                                    Available for Sale
+                                </span>
+
+                            {% endif %}
+
+                            <!-- Current Stock -->
+                            <div class="stock-information">
+                                <p>Current Stock</p>
+                                <strong>
+                                    {{ product.stock_quantity }} units
+                                </strong>
+                            </div>
+
+                            <!-- Update Stock -->
+                            <form
+                                method="POST"
+                                action="{% url 'products:update_stock' product.pk %}"
+                                class="stock-form"
+                            >
+                                {% csrf_token %}
+
+                                <label for="stock-{{ product.pk }}">
+                                    Update Stock Quantity
+                                </label>
+
+                                <input
+                                    type="number"
+                                    id="stock-{{ product.pk }}"
+                                    name="stock_quantity"
+                                    min="0"
+                                    step="1"
+                                    value="{{ product.stock_quantity }}"
+                                    required
+                                >
+
+                                <button
+                                    type="submit"
+                                    class="product-btn btn-stock"
+                                >
+                                    Update Stock
+                                </button>
+                            </form>
+
+                            <!-- Product Actions -->
+                            <div class="product-buttons">
+
+                                <a
+                                    href="{% url 'products:edit' product.pk %}"
+                                    class="product-btn btn-edit"
+                                >
+                                    Edit Product
+                                </a>
+
+                                {% if product.is_available %}
+
+                                    <form
+                                        method="POST"
+                                        action="{% url 'products:toggle_availability' product.pk %}"
+                                        style="flex: 1;"
+                                        onsubmit="return confirm('Are you sure you want to remove this product from sale?');"
+                                    >
+                                        {% csrf_token %}
+
+                                        <input
+                                            type="hidden"
+                                            name="action"
+                                            value="remove"
+                                        >
+
+                                        <button
+                                            type="submit"
+                                            class="product-btn btn-remove"
+                                            style="width: 100%;"
+                                        >
+                                            Remove from Sale
+                                        </button>
+                                    </form>
+
+                                {% else %}
+
+                                    <form
+                                        method="POST"
+                                        action="{% url 'products:toggle_availability' product.pk %}"
+                                        style="flex: 1;"
+                                    >
+                                        {% csrf_token %}
+
+                                        <input
+                                            type="hidden"
+                                            name="action"
+                                            value="restore"
+                                        >
+
+                                        <button
+                                            type="submit"
+                                            class="product-btn btn-restore"
+                                            style="width: 100%;"
+                                            {% if product.stock_quantity <= 0 %}
+                                                disabled
+                                                title="Add stock before restoring this product"
+                                            {% endif %}
+                                        >
+                                            Restore for Sale
+                                        </button>
+                                    </form>
+
+                                {% endif %}
+
+                            </div>
+
+                        </div>
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+        {% else %}
+
+            <div class="empty-products">
+
+                <h3>No Products Added Yet</h3>
+
+                <p>
+                    You have not listed any LPG products.
+                    Add your first product to start selling on GASLINK KISII.
+                </p>
+
+                <a href="{% url 'products:create' %}">
+                    + Add Your First Product
+                </a>
+
+            </div>
+
+        {% endif %}
+
+    </div>
+
+    <!-- Product Management Actions -->
+    <h2 class="section-heading">Product Management</h2>
 
     <div class="dashboard-actions">
 

@@ -8,10 +8,15 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
-from orders.models import Order
+from orders.models import Order, OrderItem
+from products.models import Product
 
 
 class Delivery(models.Model):
+
+    # -----------------------------------------------------
+    # DELIVERY STATUSES
+    # -----------------------------------------------------
 
     class Status(models.TextChoices):
         PENDING = 'PENDING', 'Pending'
@@ -21,6 +26,10 @@ class Delivery(models.Model):
         DELIVERED = 'DELIVERED', 'Delivered'
         FAILED = 'FAILED', 'Failed'
         CANCELLED = 'CANCELLED', 'Cancelled'
+
+    # -----------------------------------------------------
+    # DELIVERY RELATIONSHIPS
+    # -----------------------------------------------------
 
     order = models.OneToOneField(
         Order,
@@ -49,6 +58,10 @@ class Delivery(models.Model):
         default=Status.PENDING
     )
 
+    # -----------------------------------------------------
+    # PICKUP AND RECIPIENT INFORMATION
+    # -----------------------------------------------------
+
     pickup_address = models.CharField(
         max_length=255,
         blank=True
@@ -62,6 +75,10 @@ class Delivery(models.Model):
         max_length=100,
         default='Kisii'
     )
+
+    # -----------------------------------------------------
+    # CUSTOMER GPS LOCATION
+    # -----------------------------------------------------
 
     delivery_latitude = models.DecimalField(
         max_digits=9,
@@ -77,14 +94,33 @@ class Delivery(models.Model):
         blank=True
     )
 
-    assigned_at = models.DateTimeField(null=True, blank=True)
-    picked_up_at = models.DateTimeField(null=True, blank=True)
-    delivered_at = models.DateTimeField(null=True, blank=True)
+    # -----------------------------------------------------
+    # DELIVERY TIMESTAMPS
+    # -----------------------------------------------------
+
+    assigned_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    picked_up_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    delivered_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
 
     failure_reason = models.TextField(blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    # -----------------------------------------------------
+    # MODEL OPTIONS
+    # -----------------------------------------------------
 
     class Meta:
         ordering = ['-created_at']
@@ -108,12 +144,6 @@ class Delivery(models.Model):
     # -----------------------------------------------------
 
     def has_pending_cod_payment(self):
-        """
-        Check whether this order has a pending Cash on Delivery
-        payment record.
-
-        COD can proceed before payment, but M-Pesa cannot.
-        """
 
         if not self.order_id:
             return False
@@ -128,6 +158,7 @@ class Delivery(models.Model):
 
     @property
     def is_paid(self):
+
         return (
             self.order.payment_status
             == Order.PaymentStatus.PAID
@@ -135,6 +166,7 @@ class Delivery(models.Model):
 
     @property
     def is_cod(self):
+
         Payment = apps.get_model('payments', 'Payment')
 
         return Payment.objects.filter(
@@ -144,10 +176,6 @@ class Delivery(models.Model):
 
     @property
     def can_proceed(self):
-        """
-        M-Pesa requires verified payment.
-        COD can proceed while its payment is pending.
-        """
 
         return (
             self.is_paid
@@ -156,6 +184,7 @@ class Delivery(models.Model):
 
     @property
     def can_be_delivered(self):
+
         return (
             self.can_proceed
             and self.status not in [
@@ -171,6 +200,7 @@ class Delivery(models.Model):
 
     @property
     def delivery_method(self):
+
         return getattr(
             self.order,
             'delivery_method',
@@ -179,22 +209,26 @@ class Delivery(models.Model):
 
     @property
     def is_vendor_delivery(self):
+
         return self.delivery_method == 'VENDOR'
 
     @property
     def is_rider_delivery(self):
+
         return self.delivery_method == 'RIDER'
 
     # -----------------------------------------------------
-    # DELIVERY STATUS
+    # DELIVERY STATUS HELPERS
     # -----------------------------------------------------
 
     @property
     def is_completed(self):
+
         return self.status == self.Status.DELIVERED
 
     @property
     def is_assigned(self):
+
         return (
             self.status in [
                 self.Status.ASSIGNED,
@@ -206,18 +240,22 @@ class Delivery(models.Model):
 
     @property
     def has_selected_rider(self):
+
         return self.rider_id is not None
 
     @property
     def is_pending(self):
+
         return self.status == self.Status.PENDING
 
     @property
     def is_in_transit(self):
+
         return self.status == self.Status.IN_TRANSIT
 
     @property
     def is_failed(self):
+
         return self.status == self.Status.FAILED
 
     # -----------------------------------------------------
@@ -226,6 +264,7 @@ class Delivery(models.Model):
 
     @property
     def has_delivery_location(self):
+
         return (
             self.delivery_latitude is not None
             and self.delivery_longitude is not None
@@ -233,6 +272,7 @@ class Delivery(models.Model):
 
     @property
     def google_maps_url(self):
+
         if not self.has_delivery_location:
             return None
 
@@ -246,12 +286,14 @@ class Delivery(models.Model):
     # -----------------------------------------------------
 
     def clean(self):
+
         super().clean()
 
         if not self.order_id:
             return
 
         if self.rider:
+
             if self.rider.role != 'RIDER':
                 raise ValidationError({
                     'rider': (
@@ -278,6 +320,7 @@ class Delivery(models.Model):
             self.Status.PICKED_UP,
             self.Status.IN_TRANSIT,
         ]:
+
             if self.is_rider_delivery and not self.rider_id:
                 raise ValidationError({
                     'rider': 'A rider must be selected for this delivery.'
@@ -289,6 +332,7 @@ class Delivery(models.Model):
             self.Status.IN_TRANSIT,
             self.Status.DELIVERED,
         ]:
+
             if not self.is_paid and not self.has_pending_cod_payment():
                 raise ValidationError({
                     'status': (
@@ -302,6 +346,7 @@ class Delivery(models.Model):
         ) != (
             self.delivery_longitude is None
         ):
+
             raise ValidationError({
                 'delivery_latitude': (
                     'Both destination GPS coordinates '
@@ -310,6 +355,7 @@ class Delivery(models.Model):
             })
 
         if self.delivery_latitude is not None:
+
             if not Decimal('-90') <= self.delivery_latitude <= Decimal('90'):
                 raise ValidationError({
                     'delivery_latitude': (
@@ -318,6 +364,7 @@ class Delivery(models.Model):
                 })
 
         if self.delivery_longitude is not None:
+
             if not Decimal('-180') <= self.delivery_longitude <= Decimal('180'):
                 raise ValidationError({
                     'delivery_longitude': (
@@ -332,6 +379,7 @@ class Delivery(models.Model):
     def save(self, *args, **kwargs):
 
         if self.order_id:
+
             order = self.order
 
             if not self.pickup_address:
@@ -368,6 +416,108 @@ class Delivery(models.Model):
         super().save(*args, **kwargs)
 
     # -----------------------------------------------------
+    # DEDUCT PRODUCT STOCK
+    # -----------------------------------------------------
+
+    @staticmethod
+    def deduct_order_stock(order):
+        """
+        Deduct ordered quantities only after successful delivery.
+
+        This method must execute inside the transaction that
+        completes the delivery.
+
+        It locks products in ascending primary-key order,
+        validates every product, and only then deducts stock.
+
+        If validation fails, the surrounding transaction rolls back.
+        """
+
+        # Lock order items so their quantities cannot be changed
+        # while the stock deduction is being processed.
+        order_items = list(
+            OrderItem.objects.select_for_update().filter(
+                order_id=order.pk
+            ).values(
+                'product_id',
+                'quantity'
+            )
+        )
+
+        if not order_items:
+            raise ValidationError(
+                'This order has no items. Product stock cannot be deducted.'
+            )
+
+        # Aggregate quantities for repeated products.
+        required_stock = {}
+
+        for item in order_items:
+
+            product_id = item['product_id']
+            quantity = item['quantity']
+
+            if not quantity or quantity <= 0:
+                raise ValidationError(
+                    'An order contains an invalid product quantity.'
+                )
+
+            required_stock[product_id] = (
+                required_stock.get(product_id, 0) + quantity
+            )
+
+        product_ids = sorted(required_stock.keys())
+
+        # Lock all products in a consistent order.
+        locked_products = list(
+            Product.objects.select_for_update().filter(
+                pk__in=product_ids
+            ).order_by('pk')
+        )
+
+        products_by_id = {
+            product.pk: product
+            for product in locked_products
+        }
+
+        # Ensure every ordered product still exists.
+        if len(products_by_id) != len(product_ids):
+            raise ValidationError(
+                'One or more products in this order could not be found.'
+            )
+
+        # Validate all products before deducting anything.
+        for product_id, quantity in required_stock.items():
+
+            product = products_by_id[product_id]
+
+            if product.vendor_id != order.vendor_id:
+                raise ValidationError(
+                    f'{product.name} does not belong to the vendor '
+                    'associated with this order.'
+                )
+
+            if product.stock_quantity < quantity:
+                raise ValidationError(
+                    f'Insufficient stock for {product.name}. '
+                    f'Available: {product.stock_quantity}; '
+                    f'Required: {quantity}.'
+                )
+
+        # All products passed validation.
+        # Now deduct their ordered quantities.
+        for product_id, quantity in required_stock.items():
+
+            product = products_by_id[product_id]
+
+            product.stock_quantity -= quantity
+
+            product.save(update_fields=[
+                'stock_quantity',
+                'updated_at',
+            ])
+
+    # -----------------------------------------------------
     # ASSIGN RIDER
     # -----------------------------------------------------
 
@@ -377,6 +527,15 @@ class Delivery(models.Model):
         delivery = Delivery.objects.select_for_update().select_related(
             'order'
         ).get(pk=self.pk)
+
+        if delivery.status in [
+            self.Status.DELIVERED,
+            self.Status.FAILED,
+            self.Status.CANCELLED,
+        ]:
+            raise ValidationError(
+                'This delivery can no longer be assigned.'
+            )
 
         if not delivery.can_proceed:
             raise ValidationError(
@@ -407,15 +566,6 @@ class Delivery(models.Model):
                 'The selected rider is invalid or inactive.'
             )
 
-        if delivery.status in [
-            self.Status.DELIVERED,
-            self.Status.FAILED,
-            self.Status.CANCELLED,
-        ]:
-            raise ValidationError(
-                'This delivery can no longer be assigned.'
-            )
-
         delivery.rider = valid_rider
         delivery.status = self.Status.ASSIGNED
 
@@ -431,6 +581,7 @@ class Delivery(models.Model):
             'updated_at',
         ])
 
+        # Synchronise the original instance.
         self.rider = delivery.rider
         self.status = delivery.status
         self.assigned_at = delivery.assigned_at
@@ -510,21 +661,31 @@ class Delivery(models.Model):
         self.status = delivery.status
 
     # -----------------------------------------------------
-    # CONFIRM DELIVERY
+    # CONFIRM DELIVERY AND DEDUCT STOCK
     # -----------------------------------------------------
 
     @transaction.atomic
     def mark_as_delivered(self, user):
+        """
+        Confirm successful delivery.
 
+        Stock is deducted only here, after authorization and payment
+        validation. Delivery completion, stock deduction, COD payment,
+        and order completion share one atomic transaction.
+        """
+
+        # Lock delivery to prevent simultaneous completion requests.
         delivery = Delivery.objects.select_for_update().select_related(
             'order',
             'order__vendor'
         ).get(pk=self.pk)
 
+        # Lock the associated order.
         order = Order.objects.select_for_update().get(
             pk=delivery.order_id
         )
 
+        # Prevent duplicate deductions and terminal-state changes.
         if delivery.status in [
             self.Status.DELIVERED,
             self.Status.FAILED,
@@ -533,6 +694,15 @@ class Delivery(models.Model):
             raise ValidationError(
                 'This delivery cannot be completed again.'
             )
+
+        if order.status == Order.Status.CANCELLED:
+            raise ValidationError(
+                'A cancelled order cannot be marked as delivered.'
+            )
+
+        # -------------------------------------------------
+        # VERIFY DELIVERY AUTHORITY
+        # -------------------------------------------------
 
         if delivery.is_rider_delivery:
 
@@ -559,7 +729,7 @@ class Delivery(models.Model):
             raise ValidationError('Invalid delivery method.')
 
         # -------------------------------------------------
-        # CASH ON DELIVERY PAYMENT CONFIRMATION
+        # VERIFY PAYMENT
         # -------------------------------------------------
 
         if order.payment_status != Order.PaymentStatus.PAID:
@@ -578,7 +748,7 @@ class Delivery(models.Model):
                     'payment. Unpaid M-Pesa orders cannot be delivered.'
                 )
 
-            # Record cash collection at customer handover.
+            # Confirm COD payment after successful delivery.
             cod_payment.status = 'SUCCESS'
             cod_payment.paid_at = timezone.now()
             cod_payment.result_description = (
@@ -595,6 +765,22 @@ class Delivery(models.Model):
 
             order.payment_status = Order.PaymentStatus.PAID
 
+        # -------------------------------------------------
+        # DEDUCT ORDERED PRODUCT QUANTITIES
+        # -------------------------------------------------
+
+        # This is the only point where physical product stock
+        # is deducted for a successfully delivered order.
+        #
+        # If stock validation fails, the transaction also rolls
+        # back the COD payment update above.
+
+        self.deduct_order_stock(order)
+
+        # -------------------------------------------------
+        # COMPLETE ORDER
+        # -------------------------------------------------
+
         now = timezone.now()
 
         order.status = Order.Status.COMPLETED
@@ -609,6 +795,10 @@ class Delivery(models.Model):
             'updated_at',
         ])
 
+        # -------------------------------------------------
+        # COMPLETE DELIVERY
+        # -------------------------------------------------
+
         delivery.order = order
         delivery.status = self.Status.DELIVERED
         delivery.delivered_at = now
@@ -621,6 +811,7 @@ class Delivery(models.Model):
             'updated_at',
         ])
 
+        # Synchronise the original instance.
         self.status = delivery.status
         self.delivered_at = delivery.delivered_at
 
@@ -637,6 +828,7 @@ class Delivery(models.Model):
 
         if delivery.status in [
             self.Status.DELIVERED,
+            self.Status.FAILED,
             self.Status.CANCELLED,
         ]:
             raise ValidationError(
@@ -696,6 +888,7 @@ class Delivery(models.Model):
     # -----------------------------------------------------
 
     def __str__(self):
+
         return (
             f"Delivery {self.tracking_number} "
             f"- Order {self.order.order_number}"

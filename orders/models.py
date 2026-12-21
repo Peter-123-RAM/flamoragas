@@ -2,11 +2,11 @@
 import uuid
 from decimal import Decimal
 
+from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import Sum, F, ExpressionWrapper, DecimalField
-from django.utils import timezone
+from django.db.models import Sum
 
 from vendors.models import Vendor
 from products.models import Product
@@ -101,10 +101,6 @@ class Order(models.Model):
         choices=DeliveryMethod.choices,
         default=DeliveryMethod.RIDER
     )
-
-    # Customer-approved delivery destination coordinates.
-    # These are optional because customers may enter
-    # their delivery address manually.
 
     delivery_latitude = models.DecimalField(
         max_digits=9,
@@ -249,6 +245,7 @@ class Order(models.Model):
     # --------------------------------------------------
 
     def __str__(self):
+
         return f"Order {self.order_number}"
 
     # --------------------------------------------------
@@ -256,6 +253,7 @@ class Order(models.Model):
     # --------------------------------------------------
 
     def calculate_total(self):
+
         self.total_amount = (
             self.subtotal + self.delivery_fee
         )
@@ -268,7 +266,7 @@ class Order(models.Model):
 
     def calculate_subtotal(self):
         """
-        Calculate subtotal using the saved order items.
+        Calculate subtotal using saved order items.
         """
 
         result = self.items.aggregate(
@@ -308,17 +306,22 @@ class Order(models.Model):
 
     @property
     def is_paid(self):
-        return self.payment_status == self.PaymentStatus.PAID
+
+        return (
+            self.payment_status == self.PaymentStatus.PAID
+        )
 
     @property
     def is_delivered(self):
+
         return self.status == self.Status.COMPLETED
 
     @property
     def has_delivery_location(self):
+
         return (
-            self.delivery_latitude is not None and
-            self.delivery_longitude is not None
+            self.delivery_latitude is not None
+            and self.delivery_longitude is not None
         )
 
     @property
@@ -338,10 +341,11 @@ class Order(models.Model):
         )
 
     # --------------------------------------------------
-    # VALIDATE DELIVERY COORDINATES
+    # VALIDATE DELIVERY INFORMATION
     # --------------------------------------------------
 
     def clean(self):
+
         super().clean()
 
         if (
@@ -349,13 +353,33 @@ class Order(models.Model):
         ) != (
             self.delivery_longitude is None
         ):
+
             raise ValidationError({
                 'delivery_latitude': (
                     'Both delivery coordinates must be provided together.'
                 )
             })
 
+        if self.delivery_latitude is not None:
+
+            if not Decimal('-90') <= self.delivery_latitude <= Decimal('90'):
+                raise ValidationError({
+                    'delivery_latitude': (
+                        'Latitude must be between -90 and 90.'
+                    )
+                })
+
+        if self.delivery_longitude is not None:
+
+            if not Decimal('-180') <= self.delivery_longitude <= Decimal('180'):
+                raise ValidationError({
+                    'delivery_longitude': (
+                        'Longitude must be between -180 and 180.'
+                    )
+                })
+
         if self.delivery_method == self.DeliveryMethod.RIDER:
+
             if self.delivered_by and self.delivered_by.role != 'RIDER':
                 raise ValidationError({
                     'delivered_by': (
@@ -370,41 +394,62 @@ class Order(models.Model):
 
     def mark_as_delivered(self, user):
         """
-        Mark an order as delivered.
+        Complete an order through its associated Delivery.
 
-        The view calling this method must first verify
-        that the user is the authorised assigned rider
-        or vendor.
+        This method deliberately does not deduct stock itself.
+
+        Delivery.mark_as_delivered() is the central completion
+        method responsible for:
+
+        1. Verifying delivery authorization.
+        2. Checking payment requirements.
+        3. Confirming COD payment where applicable.
+        4. Deducting product stock.
+        5. Completing the order.
+        6. Completing the delivery.
+
+        This prevents order completion from bypassing
+        the stock-management workflow.
         """
 
-        if not self.is_paid:
-            raise ValueError(
-                "An order must be paid before it can "
-                "be marked as delivered."
+        if not self.pk:
+            raise ValidationError(
+                'An unsaved order cannot be delivered.'
             )
 
         if self.status == self.Status.CANCELLED:
-            raise ValueError(
-                "A cancelled order cannot be delivered."
+            raise ValidationError(
+                'A cancelled order cannot be delivered.'
             )
 
         if self.is_delivered:
-            raise ValueError(
-                "This order has already been delivered."
+            raise ValidationError(
+                'This order has already been delivered.'
             )
 
-        self.status = self.Status.COMPLETED
-        self.delivered_by = user
-        self.delivered_at = timezone.now()
-
-        self.save(
-            update_fields=[
-                'status',
-                'delivered_by',
-                'delivered_at',
-                'updated_at'
-            ]
+        Delivery = apps.get_model(
+            'deliveries',
+            'Delivery'
         )
+
+        try:
+            delivery = Delivery.objects.get(
+                order_id=self.pk
+            )
+
+        except Delivery.DoesNotExist:
+            raise ValidationError(
+                'This order has no associated delivery. '
+                'It cannot be completed through the delivery workflow.'
+            )
+
+        # Delegate to the central delivery-completion method.
+        delivery.mark_as_delivered(user)
+
+        # Synchronise this Order instance with the database.
+        self.refresh_from_db()
+
+        return self
 
 
 # ==================================================
@@ -426,7 +471,7 @@ class OrderItem(models.Model):
     )
 
     # Product information is copied into the order item
-    # to preserve the original purchase details.
+    # to preserve original purchase details.
 
     product_name = models.CharField(
         max_length=200
@@ -443,6 +488,10 @@ class OrderItem(models.Model):
         max_digits=12,
         decimal_places=2
     )
+
+    # --------------------------------------------------
+    # MODEL SETTINGS
+    # --------------------------------------------------
 
     class Meta:
         ordering = ['id']
@@ -462,7 +511,12 @@ class OrderItem(models.Model):
             ),
         ]
 
+    # --------------------------------------------------
+    # STRING REPRESENTATION
+    # --------------------------------------------------
+
     def __str__(self):
+
         return f"{self.product_name} x {self.quantity}"
 
     # --------------------------------------------------
@@ -470,6 +524,7 @@ class OrderItem(models.Model):
     # --------------------------------------------------
 
     def calculate_line_total(self):
+
         return self.unit_price * self.quantity
 
     # --------------------------------------------------
@@ -477,6 +532,7 @@ class OrderItem(models.Model):
     # --------------------------------------------------
 
     def clean(self):
+
         super().clean()
 
         if self.quantity is not None and self.quantity <= 0:
@@ -490,6 +546,7 @@ class OrderItem(models.Model):
             })
 
         if self.order_id and self.product_id:
+
             if self.order.vendor_id != self.product.vendor_id:
                 raise ValidationError(
                     'The product must belong to the vendor '
@@ -501,6 +558,19 @@ class OrderItem(models.Model):
     # --------------------------------------------------
 
     def save(self, *args, **kwargs):
+
         self.line_total = self.calculate_line_total()
+
+        # Validate the item before saving it.
+        self.full_clean()
+
+        # Ensure line_total is persisted when update_fields
+        # is supplied by another part of the application.
+        update_fields = kwargs.get('update_fields')
+
+        if update_fields is not None:
+            kwargs['update_fields'] = set(update_fields) | {
+                'line_total'
+            }
 
         super().save(*args, **kwargs)

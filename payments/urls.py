@@ -9,7 +9,7 @@ app_name = 'payments'
 urlpatterns = [
 
     # -----------------------------------------------------
-    # CUSTOMER PAYMENT PAGE
+    # CUSTOMER ORDER PAYMENT
     # -----------------------------------------------------
 
     path(
@@ -39,7 +39,7 @@ urlpatterns = [
     ),
 
     # -----------------------------------------------------
-    # AUTOMATIC PAYMENT STATUS CHECKING
+    # CUSTOMER PAYMENT STATUS CHECKING
     # -----------------------------------------------------
 
     path(
@@ -60,6 +60,7 @@ urlpatterns = [
 
     # -----------------------------------------------------
     # SAFARICOM DARAJA CALLBACK
+    # Handles customer and vendor registration payments
     # -----------------------------------------------------
 
     path(

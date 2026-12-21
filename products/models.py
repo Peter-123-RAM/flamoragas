@@ -1,7 +1,7 @@
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 
 from vendors.models import Vendor
 
@@ -195,6 +195,122 @@ class Product(models.Model):
 
     def __str__(self):
         return self.name
+
+    # --------------------------------------------------
+    # STOCK MANAGEMENT
+    # --------------------------------------------------
+
+    def has_stock(self, quantity=1):
+        """
+        Check whether the requested quantity is available.
+        """
+
+        return (
+            self.is_available
+            and self.stock_quantity >= quantity
+            and quantity > 0
+        )
+
+    def deduct_stock(self, quantity):
+        """
+        Safely deduct stock from this product.
+
+        Uses a database row lock to prevent two simultaneous
+        transactions from deducting the same available stock.
+
+        This method should be called when delivery is confirmed,
+        not merely when an order is placed.
+        """
+
+        if (
+            isinstance(quantity, bool)
+            or not isinstance(quantity, int)
+            or quantity <= 0
+        ):
+            raise ValidationError(
+                'The stock deduction quantity must be a positive integer.'
+            )
+
+        if not self.pk:
+            raise ValidationError(
+                'Cannot deduct stock from an unsaved product.'
+            )
+
+        with transaction.atomic():
+
+            try:
+                product = Product.objects.select_for_update().get(
+                    pk=self.pk
+                )
+            except Product.DoesNotExist:
+                raise ValidationError(
+                    'This product no longer exists.'
+                )
+
+            if product.stock_quantity < quantity:
+                raise ValidationError(
+                    f'Insufficient stock for {product.name}. '
+                    f'Available: {product.stock_quantity}; '
+                    f'Requested: {quantity}.'
+                )
+
+            product.stock_quantity -= quantity
+
+            product.save(
+                update_fields=[
+                    'stock_quantity',
+                    'updated_at',
+                ]
+            )
+
+            # Keep the current instance synchronized.
+            self.stock_quantity = product.stock_quantity
+            self.is_available = product.is_available
+
+            return product.stock_quantity
+
+    def add_stock(self, quantity):
+        """
+        Safely increase stock when a vendor replenishes inventory.
+        """
+
+        if (
+            isinstance(quantity, bool)
+            or not isinstance(quantity, int)
+            or quantity <= 0
+        ):
+            raise ValidationError(
+                'The stock addition quantity must be a positive integer.'
+            )
+
+        if not self.pk:
+            raise ValidationError(
+                'Cannot add stock to an unsaved product.'
+            )
+
+        with transaction.atomic():
+
+            try:
+                product = Product.objects.select_for_update().get(
+                    pk=self.pk
+                )
+            except Product.DoesNotExist:
+                raise ValidationError(
+                    'This product no longer exists.'
+                )
+
+            product.stock_quantity += quantity
+
+            product.save(
+                update_fields=[
+                    'stock_quantity',
+                    'updated_at',
+                ]
+            )
+
+            self.stock_quantity = product.stock_quantity
+
+            return product.stock_quantity
 
     # --------------------------------------------------
     # PRODUCT PROPERTIES

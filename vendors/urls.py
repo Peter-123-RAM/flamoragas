@@ -27,7 +27,7 @@ urlpatterns = [
     ),
 
     # ----------------------------------------------
-    # VENDOR APPLICATION CONFIRMATION
+    # VENDOR REGISTRATION PAYMENT
     # ----------------------------------------------
 
     path(

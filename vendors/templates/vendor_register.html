@@ -12,11 +12,6 @@
 
 {% block extra_css %}
 <style>
-
-    /* ==========================================
-       MAIN REGISTRATION LAYOUT
-    ========================================== */
-
     .register-wrapper {
         max-width: 950px;
         margin: 30px auto 50px;
@@ -39,11 +34,6 @@
         line-height: 1.6;
     }
 
-
-    /* ==========================================
-       NOTIFICATION MESSAGES
-    ========================================== */
-
     .form-note {
         background: #fff8e1;
         border-left: 4px solid #e5a000;
@@ -54,12 +44,74 @@
         line-height: 1.6;
     }
 
+    .payment-notice {
+        background: #f0f8f3;
+        border: 1px solid #cfe5d6;
+        padding: 22px;
+        margin-bottom: 24px;
+        border-radius: 12px;
+        color: #315b43;
+        line-height: 1.7;
+    }
+
+    .payment-notice h3 {
+        color: #087443;
+        margin: 0 0 10px;
+        font-size: 19px;
+    }
+
+    .payment-amount {
+        font-size: 30px;
+        font-weight: 800;
+        color: #087443;
+        margin: 8px 0;
+    }
+
+    .payment-label {
+        font-size: 12px;
+        font-weight: 700;
+        color: #64796a;
+        text-transform: uppercase;
+        letter-spacing: .6px;
+    }
+
+    .payment-notice ul {
+        padding-left: 20px;
+        margin: 12px 0 0;
+    }
+
+    .payment-notice li {
+        margin-bottom: 5px;
+    }
+
+    .payment-method {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 17px;
+        padding: 12px 14px;
+        background: #ffffff;
+        border: 1px solid #d5e7da;
+        border-radius: 8px;
+        font-weight: 600;
+        color: #087443;
+    }
+
+    .payment-method-icon {
+        font-size: 22px;
+    }
+
     .general-errors {
         background: #fef2f2;
         color: #991b1b;
         padding: 13px 16px;
         border-radius: 8px;
         margin-bottom: 20px;
+    }
+
+    .general-errors ul {
+        margin: 5px 0;
+        padding-left: 20px;
     }
 
     .security-note {
@@ -72,11 +124,6 @@
         line-height: 1.6;
         margin-bottom: 20px;
     }
-
-
-    /* ==========================================
-       FORM SECTIONS
-    ========================================== */
 
     .form-section {
         background: #fff;
@@ -121,11 +168,6 @@
         margin: 0;
     }
 
-
-    /* ==========================================
-       FORM GRID AND FIELD GROUPS
-    ========================================== */
-
     .form-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -153,13 +195,6 @@
         color: #dc2626;
     }
 
-
-    /* ==========================================
-       INPUT FIELD VISIBILITY
-       Applies to business and vendor account
-       registration fields.
-    ========================================== */
-
     .form-control,
     .form-group input:not([type="checkbox"]),
     .form-group select,
@@ -178,10 +213,7 @@
         box-sizing: border-box !important;
         visibility: visible !important;
         opacity: 1 !important;
-        transition: border-color .2s, box-shadow .2s;
     }
-
-    /* Ensure password inputs remain visible */
 
     .form-group input[type="password"] {
         display: block !important;
@@ -193,11 +225,7 @@
         border: 1px solid #cbd5d0 !important;
         border-radius: 8px !important;
         box-sizing: border-box !important;
-        visibility: visible !important;
-        opacity: 1 !important;
     }
-
-    /* Input focus appearance */
 
     .form-control:focus,
     .form-group input:focus,
@@ -208,34 +236,18 @@
         box-shadow: 0 0 0 3px rgba(8,116,67,.10);
     }
 
-    /* Placeholder appearance */
-
     .form-group input::placeholder,
     .form-group textarea::placeholder {
         color: #94a3a0 !important;
         opacity: 1;
     }
 
-    /* Textarea appearance */
-
     .form-group textarea {
         resize: vertical;
         min-height: 95px;
     }
 
-
-    /* ==========================================
-       HELP TEXT AND VALIDATION
-    ========================================== */
-
-    .field-help {
-        display: block;
-        color: #829087;
-        font-size: 12px;
-        margin-top: 6px;
-        line-height: 1.5;
-    }
-
+    .field-help,
     .form-group .helptext {
         display: block;
         color: #829087;
@@ -256,11 +268,6 @@
     .errorlist li {
         margin-bottom: 3px;
     }
-
-
-    /* ==========================================
-       GOOGLE MAPS INSTRUCTIONS
-    ========================================== */
 
     .map-instructions {
         background: #f0f8f3;
@@ -284,11 +291,6 @@
     .map-instructions a:hover {
         text-decoration: underline;
     }
-
-
-    /* ==========================================
-       CHECKBOX FIELDS
-    ========================================== */
 
     .checkbox-group {
         display: flex;
@@ -323,11 +325,6 @@
         margin-top: 3px;
     }
 
-
-    /* ==========================================
-       VENDOR ACCOUNT INPUT SECTION
-    ========================================== */
-
     .vendor-account-section {
         border-top: 3px solid #087443;
     }
@@ -346,11 +343,6 @@
         visibility: visible !important;
         opacity: 1 !important;
     }
-
-
-    /* ==========================================
-       FORM ACTION BUTTONS
-    ========================================== */
 
     .form-actions {
         display: flex;
@@ -376,6 +368,11 @@
         background: #065c35;
     }
 
+    .btn-submit:disabled {
+        opacity: .65;
+        cursor: not-allowed;
+    }
+
     .btn-cancel {
         display: inline-flex;
         align-items: center;
@@ -392,13 +389,15 @@
         background: #f1f5f2;
     }
 
-
-    /* ==========================================
-       RESPONSIVE DESIGN
-    ========================================== */
+    .submit-help {
+        width: 100%;
+        text-align: right;
+        color: #718096;
+        font-size: 12px;
+        margin-top: 5px;
+    }
 
     @media(max-width: 650px) {
-
         .form-grid {
             grid-template-columns: 1fr;
             gap: 16px;
@@ -424,10 +423,13 @@
         .btn-cancel {
             width: 100%;
             box-sizing: border-box;
+            text-align: center;
         }
 
+        .submit-help {
+            text-align: left;
+        }
     }
-
 </style>
 {% endblock %}
 
@@ -436,9 +438,7 @@
 
 <div class="register-wrapper">
 
-    <!-- ======================================
-         PAGE HEADING
-    ======================================= -->
+    <!-- PAGE HEADING -->
 
     <div class="page-heading">
 
@@ -461,28 +461,63 @@
     </div>
 
 
-    <!-- ======================================
-         REGISTRATION NOTICE
-    ======================================= -->
+    <!-- REGISTRATION PAYMENT INFORMATION -->
 
     {% if not is_edit %}
 
+        <div class="payment-notice">
+
+            <h3>Vendor Registration Payment</h3>
+
+            <div class="payment-label">
+                One-time registration fee
+            </div>
+
+            <div class="payment-amount">
+                KSh {{ registration_fee|floatformat:2 }}
+            </div>
+
+            <p>
+                A one-time registration fee is required to activate
+                your GASLINK KISII vendor account.
+            </p>
+
+            <ul>
+                <li>Complete your business and account information below.</li>
+                <li>An M-Pesa STK Push will be sent to your registered business phone number.</li>
+                <li>Enter your M-Pesa PIN to authorize the payment.</li>
+                <li>Your payment will be verified before your vendor account is activated.</li>
+            </ul>
+
+            <div class="payment-method">
+                <span class="payment-method-icon">📱</span>
+                <span>Payment method: M-Pesa STK Push</span>
+            </div>
+
+            <p>
+                <strong>Important:</strong>
+                Submitting this form or receiving an STK Push does not
+                mean your account has been activated. Activation happens
+                only after successful payment confirmation from M-Pesa.
+            </p>
+
+        </div>
+
         <div class="form-note">
 
-            <strong>Important: Vendor approval required</strong><br>
+            <strong>Before you continue:</strong>
 
-            Your business application will be reviewed by the GASLINK KISII administrator.
-            You will receive access to vendor management features after approval.
-            Please provide accurate business and account information.
+            Ensure that the business phone number is active, registered
+            with M-Pesa and able to receive the payment request.
+
+            Please provide accurate business information.
 
         </div>
 
     {% endif %}
 
 
-    <!-- ======================================
-         MAIN REGISTRATION FORM
-    ======================================= -->
+    <!-- MAIN FORM -->
 
     <form method="POST" novalidate>
 
@@ -496,16 +531,17 @@
             <div class="general-errors">
 
                 {{ form.non_field_errors }}
-                {{ account_form.non_field_errors }}
+
+                {% if account_form %}
+                    {{ account_form.non_field_errors }}
+                {% endif %}
 
             </div>
 
         {% endif %}
 
 
-        <!-- ==================================
-             SECTION 1: BUSINESS INFORMATION
-        =================================== -->
+        <!-- SECTION 1: BUSINESS INFORMATION -->
 
         <div class="form-section">
 
@@ -519,7 +555,6 @@
                 </div>
 
             </div>
-
 
             <div class="form-grid">
 
@@ -555,6 +590,12 @@
 
                     {{ form.phone_number }}
                     {{ form.phone_number.errors }}
+
+                    {% if not is_edit %}
+                        <small class="field-help">
+                            This number will receive your M-Pesa registration payment prompt.
+                        </small>
+                    {% endif %}
 
                 </div>
 
@@ -603,9 +644,7 @@
         </div>
 
 
-        <!-- ==================================
-             SECTION 2: BUSINESS LOCATION
-        =================================== -->
+        <!-- SECTION 2: BUSINESS LOCATION -->
 
         <div class="form-section">
 
@@ -636,9 +675,7 @@
                 <a href="https://www.google.com/maps/"
                    target="_blank"
                    rel="noopener noreferrer">
-
                     Open Google Maps ↗
-
                 </a>
 
                 <p>
@@ -743,9 +780,7 @@
         </div>
 
 
-        <!-- ==================================
-             SECTION 3: BUSINESS OPERATIONS
-        =================================== -->
+        <!-- SECTION 3: BUSINESS OPERATIONS -->
 
         <div class="form-section">
 
@@ -782,13 +817,11 @@
                         {{ form.delivery_available }}
 
                         <label for="{{ form.delivery_available.id_for_label }}">
-
                             Delivery Available
 
                             <small>
                                 Customers can request delivery to their locations.
                             </small>
-
                         </label>
 
                     </div>
@@ -805,13 +838,11 @@
                         {{ form.pickup_available }}
 
                         <label for="{{ form.pickup_available.id_for_label }}">
-
                             Customer Pickup Available
 
                             <small>
                                 Customers can collect products from your business.
                             </small>
-
                         </label>
 
                     </div>
@@ -841,138 +872,112 @@
         </div>
 
 
-        <!-- ==================================
-             SECTION 4: VENDOR ACCOUNT SECURITY
-        =================================== -->
+        <!-- SECTION 4: VENDOR ACCOUNT -->
 
         {% if not is_edit %}
 
-            <div class="form-section vendor-account-section">
+            {% if account_form %}
 
-                <div class="section-heading">
+                <div class="form-section vendor-account-section">
 
-                    <div class="section-icon">🔐</div>
+                    <div class="section-heading">
 
-                    <div>
-                        <h2>Create Your Vendor Account</h2>
-                        <p>Set up the password you will use to access GASLINK KISII.</p>
+                        <div class="section-icon">🔐</div>
+
+                        <div>
+                            <h2>Create Your Vendor Account</h2>
+                            <p>Set up the credentials you will use to access GASLINK KISII.</p>
+                        </div>
+
+                    </div>
+
+
+                    <div class="security-note">
+
+                        Your account will initially remain inactive while
+                        your registration payment is being verified.
+
+                        After successful M-Pesa confirmation, your account
+                        will be activated and you will be able to log in.
+
+                    </div>
+
+
+                    <div class="form-grid">
+
+                        <div class="form-group">
+
+                            <label for="{{ account_form.first_name.id_for_label }}">
+                                First Name <span class="required">*</span>
+                            </label>
+
+                            {{ account_form.first_name }}
+                            {{ account_form.first_name.errors }}
+
+                        </div>
+
+
+                        <div class="form-group">
+
+                            <label for="{{ account_form.last_name.id_for_label }}">
+                                Last Name <span class="required">*</span>
+                            </label>
+
+                            {{ account_form.last_name }}
+                            {{ account_form.last_name.errors }}
+
+                        </div>
+
+
+                        <div class="form-group full-width">
+
+                            <label for="{{ account_form.email.id_for_label }}">
+                                Account Email Address <span class="required">*</span>
+                            </label>
+
+                            {{ account_form.email }}
+                            {{ account_form.email.errors }}
+
+                        </div>
+
+
+                        <div class="form-group">
+
+                            <label for="{{ account_form.password1.id_for_label }}">
+                                Create Password <span class="required">*</span>
+                            </label>
+
+                            {{ account_form.password1 }}
+                            {{ account_form.password1.errors }}
+
+                            <small class="field-help">
+                                Choose a strong password that is difficult to guess.
+                            </small>
+
+                        </div>
+
+
+                        <div class="form-group">
+
+                            <label for="{{ account_form.password2.id_for_label }}">
+                                Confirm Password <span class="required">*</span>
+                            </label>
+
+                            {{ account_form.password2 }}
+                            {{ account_form.password2.errors }}
+
+                        </div>
+
                     </div>
 
                 </div>
 
-
-                <div class="security-note">
-
-                    Your vendor account will remain pending until an administrator
-                    approves your business application. After approval, you can log
-                    in using your registered account credentials.
-
-                </div>
-
-
-                <div class="form-grid">
-
-
-                    <!-- FIRST NAME -->
-
-                    <div class="form-group">
-
-                        <label for="{{ account_form.first_name.id_for_label }}">
-                            First Name <span class="required">*</span>
-                        </label>
-
-                        {{ account_form.first_name }}
-                        {{ account_form.first_name.errors }}
-
-                        <small class="field-help">
-                            Enter the first name of the business account owner.
-                        </small>
-
-                    </div>
-
-
-                    <!-- LAST NAME -->
-
-                    <div class="form-group">
-
-                        <label for="{{ account_form.last_name.id_for_label }}">
-                            Last Name <span class="required">*</span>
-                        </label>
-
-                        {{ account_form.last_name }}
-                        {{ account_form.last_name.errors }}
-
-                        <small class="field-help">
-                            Enter the last name of the business account owner.
-                        </small>
-
-                    </div>
-
-
-                    <!-- ACCOUNT EMAIL -->
-
-                    <div class="form-group full-width">
-
-                        <label for="{{ account_form.email.id_for_label }}">
-                            Account Email Address <span class="required">*</span>
-                        </label>
-
-                        {{ account_form.email }}
-                        {{ account_form.email.errors }}
-
-                        <small class="field-help">
-                            This email will be associated with your vendor account.
-                        </small>
-
-                    </div>
-
-
-                    <!-- CREATE PASSWORD -->
-
-                    <div class="form-group">
-
-                        <label for="{{ account_form.password1.id_for_label }}">
-                            Create Password <span class="required">*</span>
-                        </label>
-
-                        {{ account_form.password1 }}
-                        {{ account_form.password1.errors }}
-
-                        <small class="field-help">
-                            Choose a strong password that is difficult to guess.
-                        </small>
-
-                    </div>
-
-
-                    <!-- CONFIRM PASSWORD -->
-
-                    <div class="form-group">
-
-                        <label for="{{ account_form.password2.id_for_label }}">
-                            Confirm Password <span class="required">*</span>
-                        </label>
-
-                        {{ account_form.password2 }}
-                        {{ account_form.password2.errors }}
-
-                        <small class="field-help">
-                            Re-enter your password to confirm it.
-                        </small>
-
-                    </div>
-
-
-                </div>
-
-            </div>
+            {% endif %}
 
         {% endif %}
 
 
-        <!-- ==================================
-             SECTION 5: FORM ACTIONS
-        =================================== -->
+        <!-- SECTION 5: FORM ACTIONS -->
 
         <div class="form-actions">
 
@@ -989,17 +994,20 @@
             {% else %}
 
                 <button type="submit" class="btn-submit">
-                    Submit Vendor Application
+                    Submit Registration & Continue to M-Pesa
                 </button>
+
+                <div class="submit-help">
+                    Registration fee: KSh {{ registration_fee|floatformat:2 }}.
+                    Your M-Pesa prompt will be initiated after submitting your details.
+                </div>
 
             {% endif %}
 
         </div>
-
 
     </form>
 
 </div>
 
 {% endblock %}
-

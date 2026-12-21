@@ -37,15 +37,12 @@ class VendorRegistrationForm(forms.ModelForm):
         model = Vendor
 
         fields = [
-            # Business information
             'business_name',
             'business_registration_number',
             'description',
             'phone_number',
             'email',
             'website',
-
-            # Business location
             'address',
             'landmark',
             'town',
@@ -53,8 +50,6 @@ class VendorRegistrationForm(forms.ModelForm):
             'latitude',
             'longitude',
             'google_maps_url',
-
-            # Business operations
             'business_hours',
             'delivery_available',
             'pickup_available',
@@ -62,8 +57,6 @@ class VendorRegistrationForm(forms.ModelForm):
         ]
 
         widgets = {
-            # BUSINESS INFORMATION
-
             'business_name': forms.TextInput(attrs={
                 **TEXT_INPUT_ATTRS,
                 'placeholder': 'Enter your business name',
@@ -78,7 +71,7 @@ class VendorRegistrationForm(forms.ModelForm):
             'description': forms.Textarea(attrs={
                 'class': 'form-control',
                 'rows': 4,
-                'placeholder': 'Describe your LPG business and the products you offer',
+                'placeholder': 'Describe your LPG business and products',
             }),
 
             'phone_number': forms.TextInput(attrs={
@@ -97,8 +90,6 @@ class VendorRegistrationForm(forms.ModelForm):
                 **TEXT_INPUT_ATTRS,
                 'placeholder': 'https://www.example.com',
             }),
-
-            # BUSINESS LOCATION
 
             'address': forms.TextInput(attrs={
                 **TEXT_INPUT_ATTRS,
@@ -137,8 +128,6 @@ class VendorRegistrationForm(forms.ModelForm):
                 'placeholder': 'Paste your Google Maps sharing link',
             }),
 
-            # BUSINESS OPERATIONS
-
             'business_hours': forms.TextInput(attrs={
                 **TEXT_INPUT_ATTRS,
                 'placeholder': 'e.g. Monday-Saturday, 8:00 AM - 6:00 PM',
@@ -163,10 +152,9 @@ class VendorRegistrationForm(forms.ModelForm):
             'business_name': 'Business Name',
             'business_registration_number': 'Business Registration Number',
             'description': 'Business Description',
-            'phone_number': 'Business Phone Number',
+            'phone_number': 'Business Phone Number (M-Pesa Payment)',
             'email': 'Business Email',
             'website': 'Business Website',
-
             'address': 'Physical Business Address',
             'landmark': 'Nearby Landmark',
             'town': 'Town',
@@ -174,7 +162,6 @@ class VendorRegistrationForm(forms.ModelForm):
             'latitude': 'GPS Latitude',
             'longitude': 'GPS Longitude',
             'google_maps_url': 'Google Maps Location Link',
-
             'business_hours': 'Operating Hours',
             'delivery_available': 'Do you offer delivery?',
             'pickup_available': 'Do you allow customer pickup?',
@@ -182,6 +169,10 @@ class VendorRegistrationForm(forms.ModelForm):
         }
 
         help_texts = {
+            'phone_number': (
+                'Enter the M-Pesa phone number where you want to receive '
+                'the KSh 100 vendor registration payment prompt.'
+            ),
             'latitude': 'Enter the latitude from your Google Maps location.',
             'longitude': 'Enter the longitude from your Google Maps location.',
             'google_maps_url': (
@@ -198,7 +189,9 @@ class VendorRegistrationForm(forms.ModelForm):
     # ------------------------------------------------------
 
     def clean_business_name(self):
-        business_name = self.cleaned_data['business_name'].strip()
+        business_name = ' '.join(
+            self.cleaned_data['business_name'].split()
+        )
 
         if not business_name:
             raise forms.ValidationError(
@@ -242,7 +235,7 @@ class VendorRegistrationForm(forms.ModelForm):
 
         if not phone.startswith(('+', '0', '7', '1')):
             raise forms.ValidationError(
-                'Please enter a valid phone number.'
+                'Please enter a valid Kenyan phone number.'
             )
 
         return phone
@@ -290,7 +283,9 @@ class VendorRegistrationForm(forms.ModelForm):
     def clean_email(self):
         email = self.cleaned_data['email'].strip().lower()
 
-        existing = Vendor.objects.filter(email__iexact=email)
+        existing = Vendor.objects.filter(
+            email__iexact=email
+        )
 
         if self.instance and self.instance.pk:
             existing = existing.exclude(pk=self.instance.pk)
@@ -318,19 +313,17 @@ class VendorRegistrationForm(forms.ModelForm):
                 'Enter both latitude and longitude, or leave both empty.'
             )
 
-        if latitude is not None:
-            if not -90 <= latitude <= 90:
-                self.add_error(
-                    'latitude',
-                    'Latitude must be between -90 and 90.'
-                )
+        if latitude is not None and not -90 <= latitude <= 90:
+            self.add_error(
+                'latitude',
+                'Latitude must be between -90 and 90.'
+            )
 
-        if longitude is not None:
-            if not -180 <= longitude <= 180:
-                self.add_error(
-                    'longitude',
-                    'Longitude must be between -180 and 180.'
-                )
+        if longitude is not None and not -180 <= longitude <= 180:
+            self.add_error(
+                'longitude',
+                'Longitude must be between -180 and 180.'
+            )
 
         return cleaned_data
 
@@ -340,10 +333,6 @@ class VendorRegistrationForm(forms.ModelForm):
 # ==========================================================
 
 class VendorAccountForm(UserCreationForm):
-
-    # ------------------------------------------------------
-    # FIRST NAME
-    # ------------------------------------------------------
 
     first_name = forms.CharField(
         label='First Name',
@@ -357,10 +346,6 @@ class VendorAccountForm(UserCreationForm):
         })
     )
 
-    # ------------------------------------------------------
-    # LAST NAME
-    # ------------------------------------------------------
-
     last_name = forms.CharField(
         label='Last Name',
         max_length=150,
@@ -373,10 +358,6 @@ class VendorAccountForm(UserCreationForm):
         })
     )
 
-    # ------------------------------------------------------
-    # ACCOUNT EMAIL
-    # ------------------------------------------------------
-
     email = forms.EmailField(
         label='Account Email Address',
         required=True,
@@ -387,10 +368,6 @@ class VendorAccountForm(UserCreationForm):
             'required': 'required',
         })
     )
-
-    # ------------------------------------------------------
-    # PASSWORD
-    # ------------------------------------------------------
 
     password1 = forms.CharField(
         label='Create Password',
@@ -404,10 +381,6 @@ class VendorAccountForm(UserCreationForm):
         })
     )
 
-    # ------------------------------------------------------
-    # CONFIRM PASSWORD
-    # ------------------------------------------------------
-
     password2 = forms.CharField(
         label='Confirm Password',
         strip=False,
@@ -419,10 +392,6 @@ class VendorAccountForm(UserCreationForm):
             'required': 'required',
         })
     )
-
-    # ------------------------------------------------------
-    # FORM CONFIGURATION
-    # ------------------------------------------------------
 
     class Meta:
         model = User
@@ -450,9 +419,6 @@ class VendorAccountForm(UserCreationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # Explicitly ensure all account fields have visible,
-        # consistently styled input widgets.
-
         for field_name in (
             'first_name',
             'last_name',
@@ -460,9 +426,7 @@ class VendorAccountForm(UserCreationForm):
             'password1',
             'password2',
         ):
-            field = self.fields[field_name]
-
-            field.widget.attrs.update({
+            self.fields[field_name].widget.attrs.update({
                 'class': 'form-control',
                 'style': (
                     'display:block;'
@@ -498,22 +462,15 @@ class VendorAccountForm(UserCreationForm):
     # ------------------------------------------------------
 
     def save(self, commit=True):
-
-        # Use Django's built-in UserCreationForm password
-        # validation and secure password hashing.
-
         user = super().save(commit=False)
 
         user.first_name = self.cleaned_data['first_name'].strip()
         user.last_name = self.cleaned_data['last_name'].strip()
         user.email = self.cleaned_data['email'].lower()
 
-        # Assign the vendor role.
-
         user.role = User.Role.VENDOR
 
-        # Require administrator approval before login.
-
+        # The account remains inactive until verified payment.
         user.is_active = False
 
         if commit:

@@ -13,29 +13,38 @@ import requests
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
-from django.db import transaction, IntegrityError
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST, require_GET
+from django.views.decorators.http import require_GET, require_POST
 
 from orders.models import Order
 from orders.views import activate_paid_delivery
 
+from vendors.models import Vendor
+
 from .forms import PaymentMethodForm
-from .models import Payment
+from .models import Payment, VendorRegistrationPayment
+
 
 logger = logging.getLogger(__name__)
+
 
 # =========================================================
 # CUSTOM MPESA EXCEPTION
 # =========================================================
 
 class MpesaPaymentUncertainError(Exception):
-    """The STK request may have reached Safaricom."""
+    """
+    The STK request may have reached Safaricom.
+
+    The payment must remain pending until its actual status
+    is confirmed.
+    """
     pass
+
 
 # =========================================================
 # PHONE NUMBER NORMALIZATION
@@ -49,6 +58,7 @@ def normalize_phone(phone_number):
 
     if phone.startswith("0"):
         phone = "254" + phone[1:]
+
     elif phone.startswith("7") or phone.startswith("1"):
         phone = "254" + phone
 
@@ -57,6 +67,7 @@ def normalize_phone(phone_number):
 
     return phone
 
+
 # =========================================================
 # ORDER PAYMENT STATUS
 # =========================================================
@@ -64,7 +75,10 @@ def normalize_phone(phone_number):
 def refresh_order_payment_status(order):
     payments = order.payments.all()
 
-    if payments.filter(status=Payment.Status.SUCCESS).exists():
+    if payments.filter(
+        status=Payment.Status.SUCCESS
+    ).exists():
+
         new_status = Order.PaymentStatus.PAID
 
     elif payments.filter(
@@ -73,24 +87,38 @@ def refresh_order_payment_status(order):
             Payment.Status.PENDING,
         ]
     ).exists():
+
         new_status = Order.PaymentStatus.PENDING
 
     else:
         new_status = Order.PaymentStatus.UNPAID
 
     if order.payment_status != new_status:
+
         order.payment_status = new_status
-        order.save(update_fields=["payment_status", "updated_at"])
+
+        order.save(
+            update_fields=[
+                "payment_status",
+                "updated_at",
+            ]
+        )
 
     return new_status
+
 
 # =========================================================
 # MPESA CONFIGURATION
 # =========================================================
 
 def get_mpesa_base_url():
+
     environment = str(
-        getattr(settings, "MPESA_ENVIRONMENT", "sandbox")
+        getattr(
+            settings,
+            "MPESA_ENVIRONMENT",
+            "sandbox",
+        )
     ).strip().lower()
 
     if environment == "production":
@@ -99,54 +127,100 @@ def get_mpesa_base_url():
     if environment == "sandbox":
         return "https://sandbox.safaricom.co.ke"
 
-    raise ValueError("MPESA_ENVIRONMENT must be sandbox or production.")
+    raise ValueError(
+        "MPESA_ENVIRONMENT must be sandbox or production."
+    )
+
 
 def get_mpesa_timeout():
-    connect_timeout = getattr(settings, "MPESA_CONNECT_TIMEOUT", 10)
-    read_timeout = getattr(settings, "MPESA_READ_TIMEOUT", 30)
+
+    connect_timeout = getattr(
+        settings,
+        "MPESA_CONNECT_TIMEOUT",
+        10,
+    )
+
+    read_timeout = getattr(
+        settings,
+        "MPESA_READ_TIMEOUT",
+        30,
+    )
 
     try:
         connect_timeout = int(connect_timeout)
         read_timeout = int(read_timeout)
+
     except (TypeError, ValueError) as error:
-        raise ValueError("Invalid M-Pesa timeout configuration.") from error
+
+        raise ValueError(
+            "Invalid M-Pesa timeout configuration."
+        ) from error
 
     if connect_timeout <= 0 or read_timeout <= 0:
-        raise ValueError("M-Pesa timeouts must be greater than zero.")
+
+        raise ValueError(
+            "M-Pesa timeouts must be greater than zero."
+        )
 
     return connect_timeout, read_timeout
+
 
 # =========================================================
 # MPESA ACCESS TOKEN
 # =========================================================
 
 def get_mpesa_access_token():
+
     consumer_key = str(
-        getattr(settings, "MPESA_CONSUMER_KEY", "")
+        getattr(
+            settings,
+            "MPESA_CONSUMER_KEY",
+            "",
+        )
     ).strip()
 
     consumer_secret = str(
-        getattr(settings, "MPESA_CONSUMER_SECRET", "")
+        getattr(
+            settings,
+            "MPESA_CONSUMER_SECRET",
+            "",
+        )
     ).strip()
 
     if not consumer_key or not consumer_secret:
-        raise ValueError("M-Pesa credentials are missing.")
 
-    url = f"{get_mpesa_base_url()}/oauth/v1/generate"
+        raise ValueError(
+            "M-Pesa credentials are missing."
+        )
+
+    url = (
+        f"{get_mpesa_base_url()}"
+        "/oauth/v1/generate"
+    )
 
     last_error = None
 
     for attempt in range(1, 4):
+
         try:
+
             response = requests.get(
                 url,
-                params={"grant_type": "client_credentials"},
-                auth=(consumer_key, consumer_secret),
-                headers={"Accept": "application/json"},
+                params={
+                    "grant_type": "client_credentials",
+                },
+                auth=(
+                    consumer_key,
+                    consumer_secret,
+                ),
+                headers={
+                    "Accept": "application/json",
+                },
                 timeout=get_mpesa_timeout(),
             )
 
             if 400 <= response.status_code < 500:
+
                 raise ValueError(
                     "Daraja rejected OAuth authentication. "
                     "Check your credentials and environment."
@@ -155,10 +229,14 @@ def get_mpesa_access_token():
             response.raise_for_status()
 
             result = response.json()
+
             access_token = result.get("access_token")
 
             if not access_token:
-                raise ValueError("Daraja did not return an access token.")
+
+                raise ValueError(
+                    "Daraja did not return an access token."
+                )
 
             return access_token
 
@@ -166,6 +244,7 @@ def get_mpesa_access_token():
             raise
 
         except requests.exceptions.RequestException as error:
+
             last_error = error
 
             logger.warning(
@@ -179,31 +258,52 @@ def get_mpesa_access_token():
 
     raise ValueError(
         "Could not obtain a Daraja access token. "
-        f"Error: {type(last_error).__name__ if last_error else 'Unknown'}"
+        f"Error: "
+        f"{type(last_error).__name__ if last_error else 'Unknown'}"
     )
+
 
 # =========================================================
 # GENERATE MPESA PASSWORD
 # =========================================================
 
 def generate_mpesa_password():
+
     shortcode = str(
-        getattr(settings, "MPESA_SHORTCODE", "")
+        getattr(
+            settings,
+            "MPESA_SHORTCODE",
+            "",
+        )
     ).strip()
 
     passkey = str(
-        getattr(settings, "MPESA_PASSKEY", "")
+        getattr(
+            settings,
+            "MPESA_PASSKEY",
+            "",
+        )
     ).strip()
 
     if not shortcode or not passkey:
-        raise ValueError("M-Pesa shortcode or passkey is missing.")
+
+        raise ValueError(
+            "M-Pesa shortcode or passkey is missing."
+        )
 
     if not shortcode.isdigit():
-        raise ValueError("M-Pesa shortcode must contain digits only.")
 
-    timestamp = timezone.localtime().strftime("%Y%m%d%H%M%S")
+        raise ValueError(
+            "M-Pesa shortcode must contain digits only."
+        )
 
-    raw_password = f"{shortcode}{passkey}{timestamp}"
+    timestamp = timezone.localtime().strftime(
+        "%Y%m%d%H%M%S"
+    )
+
+    raw_password = (
+        f"{shortcode}{passkey}{timestamp}"
+    )
 
     password = base64.b64encode(
         raw_password.encode("utf-8")
@@ -211,17 +311,38 @@ def generate_mpesa_password():
 
     return password, timestamp
 
+
 # =========================================================
-# INITIATE MPESA STK PUSH
+# SHARED STK PUSH REQUEST
 # =========================================================
 
-def initiate_mpesa_payment(payment):
+def send_mpesa_stk_push(
+    phone_number,
+    amount,
+    account_reference,
+    transaction_description,
+):
+    """
+    Send an STK Push using the GASLINK business shortcode.
+
+    Both customer payments and vendor registration payments
+    use this shared Daraja integration.
+    """
+
     shortcode = str(
-        getattr(settings, "MPESA_SHORTCODE", "")
+        getattr(
+            settings,
+            "MPESA_SHORTCODE",
+            "",
+        )
     ).strip()
 
     callback_url = str(
-        getattr(settings, "MPESA_CALLBACK_URL", "")
+        getattr(
+            settings,
+            "MPESA_CALLBACK_URL",
+            "",
+        )
     ).strip()
 
     transaction_type = str(
@@ -233,38 +354,67 @@ def initiate_mpesa_payment(payment):
     ).strip()
 
     if not shortcode or not shortcode.isdigit():
-        raise ValueError("Invalid or missing M-Pesa shortcode.")
+
+        raise ValueError(
+            "Invalid or missing M-Pesa shortcode."
+        )
 
     parsed_callback = urlparse(callback_url)
 
-    if parsed_callback.scheme != "https" or not parsed_callback.netloc:
-        raise ValueError("M-Pesa callback must be a valid HTTPS URL.")
+    if (
+        parsed_callback.scheme != "https"
+        or not parsed_callback.netloc
+    ):
+
+        raise ValueError(
+            "M-Pesa callback must be a valid HTTPS URL."
+        )
 
     if transaction_type not in (
         "CustomerPayBillOnline",
         "CustomerBuyGoodsOnline",
     ):
-        raise ValueError("Invalid M-Pesa transaction type.")
 
-    phone_number = normalize_phone(payment.phone_number)
+        raise ValueError(
+            "Invalid M-Pesa transaction type."
+        )
+
+    phone_number = normalize_phone(phone_number)
 
     try:
-        amount_decimal = Decimal(str(payment.amount))
-    except (InvalidOperation, TypeError, ValueError) as error:
-        raise ValueError("Invalid payment amount.") from error
 
-    if not amount_decimal.is_finite() or amount_decimal <= 0:
-        raise ValueError("Payment amount must be greater than zero.")
+        amount_decimal = Decimal(str(amount))
+
+    except (
+        InvalidOperation,
+        TypeError,
+        ValueError,
+    ) as error:
+
+        raise ValueError(
+            "Invalid payment amount."
+        ) from error
+
+    if (
+        not amount_decimal.is_finite()
+        or amount_decimal <= 0
+    ):
+
+        raise ValueError(
+            "Payment amount must be greater than zero."
+        )
 
     if amount_decimal != amount_decimal.to_integral_value():
-        raise ValueError("M-Pesa payments must use whole Kenyan shillings.")
+
+        raise ValueError(
+            "M-Pesa payments must use whole Kenyan shillings."
+        )
 
     amount = int(amount_decimal)
 
     token = get_mpesa_access_token()
-    password, timestamp = generate_mpesa_password()
 
-    account_reference = f"GAS-{str(payment.order_id)[:8]}"
+    password, timestamp = generate_mpesa_password()
 
     payload = {
         "BusinessShortCode": shortcode,
@@ -276,16 +426,9 @@ def initiate_mpesa_payment(payment):
         "PartyB": shortcode,
         "PhoneNumber": phone_number,
         "CallBackURL": callback_url,
-        "AccountReference": account_reference,
-        "TransactionDesc": "GASLINK ORDER",
+        "AccountReference": str(account_reference)[:12],
+        "TransactionDesc": str(transaction_description)[:13],
     }
-
-    logger.info(
-        "Sending STK Push: payment_id=%s amount=%s callback_host=%s",
-        payment.pk,
-        amount,
-        parsed_callback.netloc,
-    )
 
     url = (
         f"{get_mpesa_base_url()}"
@@ -293,6 +436,7 @@ def initiate_mpesa_payment(payment):
     )
 
     try:
+
         response = requests.post(
             url,
             json=payload,
@@ -306,29 +450,28 @@ def initiate_mpesa_payment(payment):
         )
 
     except requests.exceptions.ConnectTimeout as error:
-        logger.error(
-            "Daraja connection timed out: payment_id=%s",
-            payment.pk,
-        )
+
         raise ValueError(
             "Could not establish a connection to Safaricom. "
             "Please try again later."
         ) from error
 
     except requests.exceptions.RequestException as error:
-        logger.warning(
-            "STK network error: payment_id=%s",
-            payment.pk,
-        )
+
         raise MpesaPaymentUncertainError(
             "The payment request encountered a network error. "
+            "It may have reached Safaricom. "
             "Check its status before retrying."
         ) from error
 
     try:
+
         result = response.json()
+
     except ValueError as error:
+
         if response.status_code >= 500:
+
             raise MpesaPaymentUncertainError(
                 "Safaricom returned a server error."
             ) from error
@@ -338,12 +481,15 @@ def initiate_mpesa_payment(payment):
         ) from error
 
     if not isinstance(result, dict):
+
         raise MpesaPaymentUncertainError(
             "Safaricom returned an unexpected response."
         )
 
     if not response.ok:
+
         if response.status_code >= 500:
+
             raise MpesaPaymentUncertainError(
                 "Safaricom encountered a server error."
             )
@@ -351,10 +497,12 @@ def initiate_mpesa_payment(payment):
         raise ValueError(
             "M-Pesa rejected the request. "
             f"Code: {result.get('errorCode', 'Unknown')}. "
-            f"Description: {result.get('errorMessage', 'Request rejected.')}"
+            f"Description: "
+            f"{result.get('errorMessage', 'Request rejected.')}"
         )
 
     if str(result.get("ResponseCode", "")) != "0":
+
         raise ValueError(
             result.get(
                 "ResponseDescription",
@@ -362,22 +510,57 @@ def initiate_mpesa_payment(payment):
             )
         )
 
-    checkout_request_id = result.get("CheckoutRequestID")
-    merchant_request_id = result.get("MerchantRequestID")
+    checkout_request_id = result.get(
+        "CheckoutRequestID"
+    )
+
+    merchant_request_id = result.get(
+        "MerchantRequestID"
+    )
 
     if not checkout_request_id or not merchant_request_id:
+
         raise MpesaPaymentUncertainError(
             "Safaricom returned an incomplete STK response."
         )
 
-    payment.phone_number = phone_number
-    payment.merchant_request_id = merchant_request_id
-    payment.checkout_request_id = checkout_request_id
+    return {
+        "response": result,
+        "phone_number": phone_number,
+        "checkout_request_id": checkout_request_id,
+        "merchant_request_id": merchant_request_id,
+    }
+
+
+# =========================================================
+# INITIATE CUSTOMER ORDER PAYMENT
+# =========================================================
+
+def initiate_mpesa_payment(payment):
+
+    stk_result = send_mpesa_stk_push(
+        phone_number=payment.phone_number,
+        amount=payment.amount,
+        account_reference=f"GAS-{str(payment.order_id)[:8]}",
+        transaction_description="GASLINK ORDER",
+    )
+
+    payment.phone_number = stk_result["phone_number"]
+
+    payment.merchant_request_id = (
+        stk_result["merchant_request_id"]
+    )
+
+    payment.checkout_request_id = (
+        stk_result["checkout_request_id"]
+    )
+
     payment.status = Payment.Status.PENDING
+
     payment.result_code = ""
-    payment.result_description = result.get(
-        "ResponseDescription",
-        "STK Push accepted. Awaiting customer confirmation.",
+
+    payment.result_description = (
+        "STK Push accepted. Awaiting customer confirmation."
     )
 
     payment.save(
@@ -393,16 +576,86 @@ def initiate_mpesa_payment(payment):
     )
 
     order = payment.order
-    order.payment_status = Order.PaymentStatus.PENDING
-    order.save(update_fields=["payment_status", "updated_at"])
 
-    logger.info(
-        "STK Push accepted: payment_id=%s checkout_request_id=%s",
-        payment.pk,
-        checkout_request_id,
+    order.payment_status = Order.PaymentStatus.PENDING
+
+    order.save(
+        update_fields=[
+            "payment_status",
+            "updated_at",
+        ]
     )
 
-    return result
+    logger.info(
+        "Customer STK Push accepted: payment_id=%s checkout_request_id=%s",
+        payment.pk,
+        payment.checkout_request_id,
+    )
+
+    return stk_result["response"]
+
+
+# =========================================================
+# INITIATE VENDOR REGISTRATION PAYMENT
+# =========================================================
+
+def initiate_vendor_registration_payment(payment):
+    """
+    Initiate the vendor registration STK Push.
+
+    The amount comes from the VendorRegistrationPayment
+    database record, which is populated from the configurable
+    VendorRegistrationSettings model.
+
+    No hardcoded registration fee is used here.
+    """
+
+    stk_result = send_mpesa_stk_push(
+        phone_number=payment.phone_number,
+        amount=payment.amount,
+        account_reference=f"VREG-{payment.vendor_id}",
+        transaction_description="GASLINK VENDOR REG",
+    )
+
+    payment.phone_number = stk_result["phone_number"]
+
+    payment.checkout_request_id = (
+        stk_result["checkout_request_id"]
+    )
+
+    payment.merchant_request_id = (
+        stk_result["merchant_request_id"]
+    )
+
+    payment.status = VendorRegistrationPayment.Status.PENDING
+
+    payment.result_code = ""
+
+    payment.result_description = (
+        "Registration STK Push accepted. "
+        "Awaiting payment confirmation."
+    )
+
+    payment.save(
+        update_fields=[
+            "phone_number",
+            "checkout_request_id",
+            "merchant_request_id",
+            "status",
+            "result_code",
+            "result_description",
+            "updated_at",
+        ]
+    )
+
+    logger.info(
+        "Vendor registration STK accepted: vendor_id=%s payment_id=%s",
+        payment.vendor_id,
+        payment.pk,
+    )
+
+    return stk_result["response"]
+
 
 # =========================================================
 # PAYMENT PAGE
@@ -410,6 +663,7 @@ def initiate_mpesa_payment(payment):
 
 @login_required
 def payment_page(request, order_id):
+
     order = get_object_or_404(
         Order,
         pk=order_id,
@@ -417,24 +671,32 @@ def payment_page(request, order_id):
     )
 
     if order.status == Order.Status.CANCELLED:
+
         messages.error(
             request,
             "Payment cannot be made for a cancelled order.",
         )
+
         return redirect("orders:order_list")
 
     if order.payment_status == Order.PaymentStatus.PAID:
+
         successful_payment = order.payments.filter(
             status=Payment.Status.SUCCESS
         ).order_by("-created_at").first()
 
         if successful_payment:
+
             return redirect(
                 "payments:success",
                 payment_reference=successful_payment.payment_reference,
             )
 
-        messages.info(request, "This order has already been paid.")
+        messages.info(
+            request,
+            "This order has already been paid.",
+        )
+
         return redirect("orders:order_list")
 
     existing_active_payment = order.payments.filter(
@@ -445,6 +707,7 @@ def payment_page(request, order_id):
     ).order_by("-created_at").first()
 
     if existing_active_payment:
+
         return redirect(
             "payments:success",
             payment_reference=existing_active_payment.payment_reference,
@@ -453,54 +716,95 @@ def payment_page(request, order_id):
     form = PaymentMethodForm(request.POST or None)
 
     if request.method == "POST" and form.is_valid():
+
         method = form.cleaned_data["method"]
-        phone_number = form.cleaned_data.get("phone_number", "")
+
+        phone_number = form.cleaned_data.get(
+            "phone_number",
+            "",
+        )
 
         try:
-            order_amount = Decimal(str(order.total_amount))
-        except (InvalidOperation, TypeError, ValueError):
+
+            order_amount = Decimal(
+                str(order.total_amount)
+            )
+
+        except (
+            InvalidOperation,
+            TypeError,
+            ValueError,
+        ):
+
             messages.error(
                 request,
                 "This order has an invalid payment amount.",
             )
+
             return redirect("orders:order_list")
 
-        if not order_amount.is_finite() or order_amount <= 0:
+        if (
+            not order_amount.is_finite()
+            or order_amount <= 0
+        ):
+
             messages.error(
                 request,
                 "This order has an invalid payment amount.",
             )
+
             return redirect("orders:order_list")
 
         if (
             method == Payment.Method.MPESA
             and order_amount != order_amount.to_integral_value()
         ):
+
             messages.error(
                 request,
                 "M-Pesa requires a whole Kenyan shilling amount.",
             )
+
             return redirect("orders:order_list")
 
         if method == Payment.Method.MPESA:
+
             try:
-                phone_number = normalize_phone(phone_number)
+
+                phone_number = normalize_phone(
+                    phone_number
+                )
+
             except ValueError as error:
+
                 messages.error(request, str(error))
+
                 return render(
                     request,
                     "payment_page.html",
-                    {"order": order, "form": form},
+                    {
+                        "order": order,
+                        "form": form,
+                    },
                 )
 
         with transaction.atomic():
+
             locked_order = Order.objects.select_for_update().get(
                 pk=order.pk,
                 customer=request.user,
             )
 
-            if locked_order.payment_status == Order.PaymentStatus.PAID:
-                messages.info(request, "This order has already been paid.")
+            if (
+                locked_order.payment_status
+                == Order.PaymentStatus.PAID
+            ):
+
+                messages.info(
+                    request,
+                    "This order has already been paid.",
+                )
+
                 return redirect("orders:order_list")
 
             existing_active_payment = locked_order.payments.filter(
@@ -511,6 +815,7 @@ def payment_page(request, order_id):
             ).order_by("-created_at").first()
 
             if existing_active_payment:
+
                 return redirect(
                     "payments:success",
                     payment_reference=existing_active_payment.payment_reference,
@@ -533,27 +838,45 @@ def payment_page(request, order_id):
                 ),
             )
 
-            locked_order.payment_status = Order.PaymentStatus.PENDING
-            locked_order.save(
-                update_fields=["payment_status", "updated_at"]
+            locked_order.payment_status = (
+                Order.PaymentStatus.PENDING
             )
 
+            locked_order.save(
+                update_fields=[
+                    "payment_status",
+                    "updated_at",
+                ]
+            )
+
+        # -------------------------------------------------
+        # CASH ON DELIVERY
+        # -------------------------------------------------
+
         if method == Payment.Method.COD:
+
             messages.success(
                 request,
                 "Your order has been placed with Cash on Delivery.",
             )
+
             return redirect(
                 "payments:success",
                 payment_reference=payment.payment_reference,
             )
 
+        # -------------------------------------------------
+        # MPESA PAYMENT
+        # -------------------------------------------------
+
         try:
+
             initiate_mpesa_payment(payment)
 
             messages.success(
                 request,
-                "M-Pesa payment request sent. Check your phone and enter your PIN.",
+                "M-Pesa payment request sent. "
+                "Check your phone and enter your PIN.",
             )
 
             return redirect(
@@ -562,22 +885,28 @@ def payment_page(request, order_id):
             )
 
         except MpesaPaymentUncertainError as error:
+
             logger.warning(
                 "Uncertain M-Pesa initiation: reference=%s",
                 payment.payment_reference,
             )
 
             with transaction.atomic():
+
                 locked_payment = Payment.objects.select_for_update().get(
                     pk=payment.pk
                 )
+
                 locked_order = Order.objects.select_for_update().get(
                     pk=payment.order_id
                 )
 
                 if locked_payment.status != Payment.Status.SUCCESS:
+
                     locked_payment.status = Payment.Status.PENDING
+
                     locked_payment.result_description = str(error)
+
                     locked_payment.save(
                         update_fields=[
                             "status",
@@ -600,22 +929,28 @@ def payment_page(request, order_id):
             )
 
         except ValueError as error:
+
             logger.warning(
                 "M-Pesa initiation failed: reference=%s",
                 payment.payment_reference,
             )
 
             with transaction.atomic():
+
                 locked_payment = Payment.objects.select_for_update().get(
                     pk=payment.pk
                 )
+
                 locked_order = Order.objects.select_for_update().get(
                     pk=payment.order_id
                 )
 
                 if locked_payment.status != Payment.Status.SUCCESS:
+
                     locked_payment.status = Payment.Status.FAILED
+
                     locked_payment.result_description = str(error)
+
                     locked_payment.save(
                         update_fields=[
                             "status",
@@ -629,6 +964,7 @@ def payment_page(request, order_id):
             payment.refresh_from_db()
 
             if payment.status == Payment.Status.SUCCESS:
+
                 return redirect(
                     "payments:success",
                     payment_reference=payment.payment_reference,
@@ -645,25 +981,31 @@ def payment_page(request, order_id):
             )
 
         except Exception:
+
             logger.exception(
                 "Unexpected M-Pesa initiation error: reference=%s",
                 payment.payment_reference,
             )
 
             with transaction.atomic():
+
                 locked_payment = Payment.objects.select_for_update().get(
                     pk=payment.pk
                 )
+
                 locked_order = Order.objects.select_for_update().get(
                     pk=payment.order_id
                 )
 
                 if locked_payment.status != Payment.Status.SUCCESS:
+
                     locked_payment.status = Payment.Status.PENDING
+
                     locked_payment.result_description = (
                         "An unexpected error occurred. "
                         "Manual payment verification is required."
                     )
+
                     locked_payment.save(
                         update_fields=[
                             "status",
@@ -688,15 +1030,22 @@ def payment_page(request, order_id):
     return render(
         request,
         "payment_page.html",
-        {"order": order, "form": form},
+        {
+            "order": order,
+            "form": form,
+        },
     )
+
 
 # =========================================================
 # EXTRACT SAFARICOM CALLBACK METADATA
 # =========================================================
 
 def extract_mpesa_metadata(stk_callback):
-    callback_metadata = stk_callback.get("CallbackMetadata") or {}
+
+    callback_metadata = (
+        stk_callback.get("CallbackMetadata") or {}
+    )
 
     if not isinstance(callback_metadata, dict):
         return {}
@@ -709,6 +1058,7 @@ def extract_mpesa_metadata(stk_callback):
     metadata = {}
 
     for item in items:
+
         if not isinstance(item, dict):
             continue
 
@@ -719,6 +1069,624 @@ def extract_mpesa_metadata(stk_callback):
 
     return metadata
 
+
+# =========================================================
+# VERIFY CALLBACK PAYMENT DETAILS
+# =========================================================
+
+def verify_callback_payment(
+    payment,
+    stk_callback,
+    customer_payment=False,
+):
+    """
+    Shared verification for customer and vendor payments.
+
+    Checks:
+    - MerchantRequestID
+    - M-Pesa receipt
+    - Amount
+    - Phone number
+    - Duplicate receipts across both payment models
+    """
+
+    metadata = extract_mpesa_metadata(stk_callback)
+
+    receipt = metadata.get("MpesaReceiptNumber")
+
+    callback_amount = metadata.get("Amount")
+
+    callback_phone = metadata.get("PhoneNumber")
+
+    callback_merchant_id = stk_callback.get(
+        "MerchantRequestID"
+    )
+
+    # -----------------------------------------------------
+    # MERCHANT REQUEST ID
+    # -----------------------------------------------------
+
+    valid_merchant = (
+        bool(callback_merchant_id)
+        and str(callback_merchant_id).strip()
+        == str(payment.merchant_request_id).strip()
+    )
+
+    # -----------------------------------------------------
+    # RECEIPT
+    # -----------------------------------------------------
+
+    valid_receipt = bool(
+        receipt and str(receipt).strip()
+    )
+
+    # -----------------------------------------------------
+    # AMOUNT
+    # -----------------------------------------------------
+
+    try:
+
+        received_amount = Decimal(
+            str(callback_amount)
+        )
+
+        expected_amount = Decimal(
+            str(payment.amount)
+        )
+
+        valid_amount = (
+            received_amount.is_finite()
+            and expected_amount.is_finite()
+            and received_amount == expected_amount
+        )
+
+    except (
+        InvalidOperation,
+        TypeError,
+        ValueError,
+    ):
+
+        valid_amount = False
+
+    # -----------------------------------------------------
+    # PHONE NUMBER
+    # -----------------------------------------------------
+
+    try:
+
+        valid_phone = (
+            normalize_phone(callback_phone)
+            == normalize_phone(payment.phone_number)
+        )
+
+    except (ValueError, TypeError):
+
+        valid_phone = False
+
+    # -----------------------------------------------------
+    # DUPLICATE RECEIPT CHECK
+    # -----------------------------------------------------
+
+    if not valid_receipt:
+
+        duplicate_receipt = False
+
+    elif customer_payment:
+
+        duplicate_customer_receipt = Payment.objects.filter(
+            mpesa_receipt_number=str(receipt).strip()
+        ).exclude(
+            pk=payment.pk
+        ).exists()
+
+        duplicate_vendor_receipt = (
+            VendorRegistrationPayment.objects.filter(
+                mpesa_receipt_number=str(receipt).strip()
+            ).exists()
+        )
+
+        duplicate_receipt = (
+            duplicate_customer_receipt
+            or duplicate_vendor_receipt
+        )
+
+    else:
+
+        duplicate_customer_receipt = Payment.objects.filter(
+            mpesa_receipt_number=str(receipt).strip()
+        ).exists()
+
+        duplicate_vendor_receipt = (
+            VendorRegistrationPayment.objects.filter(
+                mpesa_receipt_number=str(receipt).strip()
+            ).exclude(
+                pk=payment.pk
+            ).exists()
+        )
+
+        duplicate_receipt = (
+            duplicate_customer_receipt
+            or duplicate_vendor_receipt
+        )
+
+    valid = (
+        valid_merchant
+        and valid_receipt
+        and valid_amount
+        and valid_phone
+        and not duplicate_receipt
+    )
+
+    return {
+        "valid": valid,
+        "receipt": (
+            str(receipt).strip()
+            if valid_receipt
+            else None
+        ),
+        "valid_merchant": valid_merchant,
+        "valid_receipt": valid_receipt,
+        "valid_amount": valid_amount,
+        "valid_phone": valid_phone,
+        "duplicate_receipt": duplicate_receipt,
+    }
+
+
+# =========================================================
+# PROCESS VENDOR REGISTRATION CALLBACK
+# =========================================================
+
+def _process_vendor_registration_callback(
+    payment_id,
+    result_code,
+    result_description,
+    callback,
+    stk_callback,
+):
+    """
+    Process one vendor registration payment.
+
+    The vendor is activated only after every payment
+    verification check succeeds.
+    """
+
+    vendor_id = VendorRegistrationPayment.objects.filter(
+        pk=payment_id
+    ).values_list(
+        "vendor_id",
+        flat=True,
+    ).get()
+
+    with transaction.atomic():
+
+        vendor = Vendor.objects.select_for_update().select_related(
+            "owner"
+        ).get(pk=vendor_id)
+
+        payment = VendorRegistrationPayment.objects.select_for_update().get(
+            pk=payment_id
+        )
+
+        if payment.status == VendorRegistrationPayment.Status.SUCCESS:
+
+            return JsonResponse(
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Already processed",
+                },
+                status=200,
+            )
+
+        payment.callback_data = callback
+
+        payment.result_code = str(result_code)
+
+        payment.result_description = result_description
+
+        # -------------------------------------------------
+        # PAYMENT FAILED OR CANCELLED
+        # -------------------------------------------------
+
+        if str(result_code).strip() != "0":
+
+            payment.status = VendorRegistrationPayment.Status.FAILED
+
+            payment.save(
+                update_fields=[
+                    "callback_data",
+                    "result_code",
+                    "result_description",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+            logger.warning(
+                "Vendor registration payment failed: vendor_id=%s result_code=%s",
+                vendor.pk,
+                result_code,
+            )
+
+            return JsonResponse(
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Payment failure recorded",
+                },
+                status=200,
+            )
+
+        # -------------------------------------------------
+        # VERIFY SUCCESSFUL PAYMENT
+        # -------------------------------------------------
+
+        verification = verify_callback_payment(
+            payment=payment,
+            stk_callback=stk_callback,
+            customer_payment=False,
+        )
+
+        if not verification["valid"]:
+
+            payment.status = VendorRegistrationPayment.Status.PENDING
+
+            payment.result_description = (
+                "Safaricom reported success, but one or more "
+                "payment verification checks failed. "
+                "Manual verification is required."
+            )
+
+            payment.save(
+                update_fields=[
+                    "callback_data",
+                    "result_code",
+                    "result_description",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+            logger.critical(
+                "Vendor payment verification failed: vendor_id=%s "
+                "merchant=%s receipt=%s amount=%s phone=%s duplicate=%s",
+                vendor.pk,
+                verification["valid_merchant"],
+                verification["valid_receipt"],
+                verification["valid_amount"],
+                verification["valid_phone"],
+                verification["duplicate_receipt"],
+            )
+
+            return JsonResponse(
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Accepted for verification",
+                },
+                status=200,
+            )
+
+        # -------------------------------------------------
+        # MARK PAYMENT SUCCESSFUL
+        # -------------------------------------------------
+
+        payment.status = VendorRegistrationPayment.Status.SUCCESS
+
+        payment.mpesa_receipt_number = verification["receipt"]
+
+        payment.paid_at = payment.paid_at or timezone.now()
+
+        payment.result_description = (
+            "Vendor registration payment completed successfully."
+        )
+
+        payment.save(
+            update_fields=[
+                "callback_data",
+                "result_code",
+                "result_description",
+                "status",
+                "mpesa_receipt_number",
+                "paid_at",
+                "updated_at",
+            ]
+        )
+
+        # -------------------------------------------------
+        # APPROVE VENDOR
+        # -------------------------------------------------
+
+        vendor.status = Vendor.Status.APPROVED
+
+        vendor.approved_at = timezone.now()
+
+        vendor.rejection_reason = ""
+
+        vendor.save(
+            update_fields=[
+                "status",
+                "approved_at",
+                "rejection_reason",
+                "updated_at",
+            ]
+        )
+
+        # -------------------------------------------------
+        # ACTIVATE VENDOR ACCOUNT
+        # -------------------------------------------------
+
+        owner = vendor.owner
+
+        owner.role = "VENDOR"
+
+        owner.is_active = True
+
+        owner.save(
+            update_fields=[
+                "role",
+                "is_active",
+            ]
+        )
+
+        logger.info(
+            "VENDOR REGISTRATION SUCCESSFUL: vendor_id=%s receipt=%s",
+            vendor.pk,
+            verification["receipt"],
+        )
+
+    return JsonResponse(
+        {
+            "ResultCode": 0,
+            "ResultDesc": "Vendor registration confirmed",
+        },
+        status=200,
+    )
+
+
+# =========================================================
+# PROCESS CUSTOMER ORDER PAYMENT CALLBACK
+# =========================================================
+
+def _process_customer_payment_callback(
+    payment_id,
+    result_code,
+    result_description,
+    callback,
+    stk_callback,
+):
+    """
+    Process a customer order payment.
+
+    Preserves the existing customer order payment process
+    and rider delivery activation.
+    """
+
+    order_id = Payment.objects.filter(
+        pk=payment_id
+    ).values_list(
+        "order_id",
+        flat=True,
+    ).get()
+
+    with transaction.atomic():
+
+        order = Order.objects.select_for_update().get(
+            pk=order_id
+        )
+
+        payment = Payment.objects.select_for_update().get(
+            pk=payment_id
+        )
+
+        if payment.status == Payment.Status.SUCCESS:
+
+            return JsonResponse(
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Already processed",
+                },
+                status=200,
+            )
+
+        payment.callback_data = callback
+
+        payment.result_code = str(result_code)
+
+        payment.result_description = result_description
+
+        # -------------------------------------------------
+        # CUSTOMER PAYMENT FAILED OR CANCELLED
+        # -------------------------------------------------
+
+        if str(result_code).strip() != "0":
+
+            payment.status = Payment.Status.FAILED
+
+            payment.save(
+                update_fields=[
+                    "callback_data",
+                    "result_code",
+                    "result_description",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+            refresh_order_payment_status(order)
+
+            logger.warning(
+                "Customer payment failed: reference=%s result_code=%s",
+                payment.payment_reference,
+                result_code,
+            )
+
+            return JsonResponse(
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Payment failure recorded",
+                },
+                status=200,
+            )
+
+        # -------------------------------------------------
+        # VERIFY SUCCESSFUL CUSTOMER PAYMENT
+        # -------------------------------------------------
+
+        verification = verify_callback_payment(
+            payment=payment,
+            stk_callback=stk_callback,
+            customer_payment=True,
+        )
+
+        if not verification["valid"]:
+
+            payment.status = Payment.Status.PENDING
+
+            payment.result_description = (
+                "Payment verification was unsuccessful. "
+                "Manual verification is required."
+            )
+
+            payment.save(
+                update_fields=[
+                    "callback_data",
+                    "result_code",
+                    "result_description",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+            logger.critical(
+                "Customer payment verification failed: reference=%s "
+                "merchant=%s receipt=%s amount=%s phone=%s duplicate=%s",
+                payment.payment_reference,
+                verification["valid_merchant"],
+                verification["valid_receipt"],
+                verification["valid_amount"],
+                verification["valid_phone"],
+                verification["duplicate_receipt"],
+            )
+
+            return JsonResponse(
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Accepted for verification",
+                },
+                status=200,
+            )
+
+        # -------------------------------------------------
+        # PREVENT MULTIPLE SUCCESSFUL PAYMENTS PER ORDER
+        # -------------------------------------------------
+
+        another_successful_payment = Payment.objects.filter(
+            order=order,
+            status=Payment.Status.SUCCESS,
+        ).exclude(
+            pk=payment.pk
+        ).exists()
+
+        if another_successful_payment:
+
+            payment.status = Payment.Status.PENDING
+
+            payment.result_description = (
+                "Another payment for this order is already successful. "
+                "Manual verification is required."
+            )
+
+            payment.save(
+                update_fields=[
+                    "callback_data",
+                    "result_code",
+                    "result_description",
+                    "status",
+                    "updated_at",
+                ]
+            )
+
+            logger.critical(
+                "Possible duplicate order payment: reference=%s",
+                payment.payment_reference,
+            )
+
+            return JsonResponse(
+                {
+                    "ResultCode": 0,
+                    "ResultDesc": "Accepted for verification",
+                },
+                status=200,
+            )
+
+        # -------------------------------------------------
+        # MARK CUSTOMER PAYMENT SUCCESSFUL
+        # -------------------------------------------------
+
+        payment.status = Payment.Status.SUCCESS
+
+        payment.mpesa_receipt_number = verification["receipt"]
+
+        payment.paid_at = payment.paid_at or timezone.now()
+
+        payment.result_description = (
+            "M-Pesa payment completed successfully."
+        )
+
+        payment.save(
+            update_fields=[
+                "callback_data",
+                "result_code",
+                "result_description",
+                "status",
+                "mpesa_receipt_number",
+                "paid_at",
+                "updated_at",
+            ]
+        )
+
+        # -------------------------------------------------
+        # MARK ORDER AS PAID
+        # -------------------------------------------------
+
+        order.payment_status = Order.PaymentStatus.PAID
+
+        order.save(
+            update_fields=[
+                "payment_status",
+                "updated_at",
+            ]
+        )
+
+        # -------------------------------------------------
+        # ACTIVATE THE SELECTED DELIVERY
+        # -------------------------------------------------
+
+        activation_succeeded = activate_paid_delivery(order)
+
+        if not activation_succeeded:
+
+            logger.warning(
+                "Payment succeeded but rider activation did not complete: "
+                "order_id=%s payment_reference=%s",
+                order.pk,
+                payment.payment_reference,
+            )
+
+        logger.info(
+            "CUSTOMER PAYMENT SUCCESSFUL: reference=%s receipt=%s order_id=%s",
+            payment.payment_reference,
+            verification["receipt"],
+            order.pk,
+        )
+
+    return JsonResponse(
+        {
+            "ResultCode": 0,
+            "ResultDesc": "Customer payment confirmed",
+        },
+        status=200,
+    )
+
+
 # =========================================================
 # MPESA CALLBACK
 # =========================================================
@@ -727,76 +1695,121 @@ def extract_mpesa_metadata(stk_callback):
 @require_POST
 def mpesa_callback(request):
     """
-    Process the actual Safaricom STK Push callback.
+    Main Safaricom callback endpoint.
 
-    A payment is marked SUCCESS only after:
-      - ResultCode is 0.
-      - A receipt is supplied.
-      - Amount matches the payment.
-      - Phone number matches the payment.
-      - Receipt has not already been used.
-      - No other payment has already paid this order.
+    Handles both:
 
-    After successful verification, activate the rider selected
-    during checkout for this particular vendor order.
+    1. Customer order payments.
+    2. Vendor registration payments.
+
+    The payment type is identified using the unique
+    CheckoutRequestID.
     """
 
     checkout_request_id = None
 
     try:
+
+        # -------------------------------------------------
+        # VALIDATE REQUEST BODY
+        # -------------------------------------------------
+
         if not request.body:
-            logger.error("M-Pesa callback received an empty request body.")
+
+            logger.error(
+                "M-Pesa callback received an empty body."
+            )
+
             return JsonResponse(
-                {"ResultCode": 1, "ResultDesc": "Empty callback body"},
+                {
+                    "ResultCode": 1,
+                    "ResultDesc": "Empty callback body",
+                },
                 status=400,
             )
 
         try:
-            callback = json.loads(request.body.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            logger.exception("M-Pesa callback contained invalid JSON.")
+
+            callback = json.loads(
+                request.body.decode("utf-8")
+            )
+
+        except (
+            json.JSONDecodeError,
+            UnicodeDecodeError,
+        ):
+
+            logger.exception(
+                "M-Pesa callback contained invalid JSON."
+            )
+
             return JsonResponse(
-                {"ResultCode": 1, "ResultDesc": "Invalid JSON"},
+                {
+                    "ResultCode": 1,
+                    "ResultDesc": "Invalid JSON",
+                },
                 status=400,
             )
 
         if not isinstance(callback, dict):
+
             return JsonResponse(
-                {"ResultCode": 1, "ResultDesc": "Invalid callback structure"},
+                {
+                    "ResultCode": 1,
+                    "ResultDesc": "Invalid callback structure",
+                },
                 status=400,
             )
 
         body = callback.get("Body")
 
         if not isinstance(body, dict):
-            logger.error("M-Pesa callback has no valid Body object.")
+
             return JsonResponse(
-                {"ResultCode": 1, "ResultDesc": "Missing callback Body"},
+                {
+                    "ResultCode": 1,
+                    "ResultDesc": "Missing callback Body",
+                },
                 status=400,
             )
 
         stk_callback = body.get("stkCallback")
 
         if not isinstance(stk_callback, dict):
-            logger.error("M-Pesa callback has no valid stkCallback object.")
+
             return JsonResponse(
-                {"ResultCode": 1, "ResultDesc": "Missing STK callback"},
+                {
+                    "ResultCode": 1,
+                    "ResultDesc": "Missing STK callback",
+                },
                 status=400,
             )
 
-        checkout_request_id = stk_callback.get("CheckoutRequestID")
-        result_code = stk_callback.get("ResultCode")
-        result_description = str(
-            stk_callback.get("ResultDesc", "")
+        checkout_request_id = stk_callback.get(
+            "CheckoutRequestID"
         )
 
-        if not checkout_request_id or result_code is None:
-            logger.error(
-                "Callback missing required identifiers: checkout_request_id=%s",
-                checkout_request_id,
+        result_code = stk_callback.get(
+            "ResultCode"
+        )
+
+        result_description = str(
+            stk_callback.get(
+                "ResultDesc",
+                "",
             )
+        )
+
+        if (
+            not checkout_request_id
+            or result_code is None
+        ):
+
             return JsonResponse(
-                {"ResultCode": 1, "ResultDesc": "Missing callback information"},
+                {
+                    "ResultCode": 1,
+                    "ResultDesc": "Missing callback information",
+                },
                 status=400,
             )
 
@@ -806,336 +1819,102 @@ def mpesa_callback(request):
             result_code,
         )
 
-        # Find the payment using Safaricom's exact CheckoutRequestID.
-        payment_id = Payment.objects.filter(
-            checkout_request_id=checkout_request_id
-        ).values_list("pk", flat=True).first()
+        # -------------------------------------------------
+        # IDENTIFY CUSTOMER OR VENDOR PAYMENT
+        # -------------------------------------------------
 
-        if not payment_id:
-            logger.error(
-                "No payment matches callback CheckoutRequestID: %s",
+        customer_payment_id = Payment.objects.filter(
+            checkout_request_id=checkout_request_id
+        ).values_list(
+            "pk",
+            flat=True,
+        ).first()
+
+        vendor_payment_id = VendorRegistrationPayment.objects.filter(
+            checkout_request_id=checkout_request_id
+        ).values_list(
+            "pk",
+            flat=True,
+        ).first()
+
+        # A checkout ID must not belong to two payments.
+
+        if customer_payment_id and vendor_payment_id:
+
+            logger.critical(
+                "CheckoutRequestID conflict: %s",
                 checkout_request_id,
             )
 
-            # Acknowledge the callback to Safaricom.
             return JsonResponse(
-                {"ResultCode": 0, "ResultDesc": "Callback received"},
-                status=200,
+                {
+                    "ResultCode": 1,
+                    "ResultDesc": "Payment reference conflict",
+                },
+                status=500,
             )
 
-        # Get the order ID before locking the order.
-        order_id = Payment.objects.values_list(
-            "order_id",
-            flat=True,
-        ).get(pk=payment_id)
+        # -------------------------------------------------
+        # PROCESS VENDOR REGISTRATION PAYMENT
+        # -------------------------------------------------
 
-        with transaction.atomic():
+        if vendor_payment_id:
 
-            # Lock the order first to serialize callbacks for its payments.
-            order = Order.objects.select_for_update().get(pk=order_id)
+            return _process_vendor_registration_callback(
+                payment_id=vendor_payment_id,
+                result_code=result_code,
+                result_description=result_description,
+                callback=callback,
+                stk_callback=stk_callback,
+            )
 
-            payment = Payment.objects.select_for_update().get(pk=payment_id)
+        # -------------------------------------------------
+        # PROCESS CUSTOMER ORDER PAYMENT
+        # -------------------------------------------------
 
-            # Duplicate callback: payment was already processed.
-            if payment.status == Payment.Status.SUCCESS:
-                logger.info(
-                    "Duplicate callback ignored for successful payment: %s",
-                    payment.payment_reference,
-                )
+        if customer_payment_id:
 
-                return JsonResponse(
-                    {"ResultCode": 0, "ResultDesc": "Already processed"},
-                    status=200,
-                )
+            return _process_customer_payment_callback(
+                payment_id=customer_payment_id,
+                result_code=result_code,
+                result_description=result_description,
+                callback=callback,
+                stk_callback=stk_callback,
+            )
 
-            # Store the original Safaricom callback for auditing.
-            payment.callback_data = callback
-            payment.result_code = str(result_code)
-            payment.result_description = result_description
+        # -------------------------------------------------
+        # UNKNOWN CALLBACK
+        # -------------------------------------------------
 
-            # -------------------------------------------------
-            # SUCCESSFUL SAFARICOM RESULT
-            # -------------------------------------------------
-
-            if str(result_code).strip() == "0":
-
-                metadata = extract_mpesa_metadata(stk_callback)
-
-                receipt = metadata.get("MpesaReceiptNumber")
-                callback_amount = metadata.get("Amount")
-                callback_phone = metadata.get("PhoneNumber")
-
-                logger.info(
-                    "Successful callback details received: "
-                    "checkout_request_id=%s receipt_present=%s "
-                    "amount_present=%s phone_present=%s",
-                    checkout_request_id,
-                    bool(receipt),
-                    callback_amount is not None,
-                    callback_phone is not None,
-                )
-
-                # Verify receipt.
-                if not receipt:
-                    payment.status = Payment.Status.PENDING
-                    payment.result_description = (
-                        "Safaricom reported success, but the receipt "
-                        "number was missing. Verification is required."
-                    )
-
-                    payment.save(
-                        update_fields=[
-                            "callback_data",
-                            "result_code",
-                            "result_description",
-                            "status",
-                            "updated_at",
-                        ]
-                    )
-
-                    logger.error(
-                        "Successful callback missing receipt: %s",
-                        payment.payment_reference,
-                    )
-
-                    return JsonResponse(
-                        {
-                            "ResultCode": 0,
-                            "ResultDesc": "Accepted for verification",
-                        },
-                        status=200,
-                    )
-
-                receipt = str(receipt).strip()
-
-                # Verify amount.
-                try:
-                    received_amount = Decimal(str(callback_amount))
-                    expected_amount = Decimal(str(payment.amount))
-
-                    valid_amount = (
-                        received_amount.is_finite()
-                        and expected_amount.is_finite()
-                        and received_amount == expected_amount
-                    )
-
-                except (InvalidOperation, TypeError, ValueError):
-                    valid_amount = False
-
-                # Verify phone number.
-                try:
-                    valid_phone = (
-                        normalize_phone(callback_phone)
-                        == normalize_phone(payment.phone_number)
-                    )
-                except (ValueError, TypeError):
-                    valid_phone = False
-
-                if not valid_amount or not valid_phone:
-                    payment.status = Payment.Status.PENDING
-                    payment.result_description = (
-                        "Safaricom reported success, but the amount "
-                        "or phone number did not match this payment. "
-                        "Manual verification is required."
-                    )
-
-                    payment.save(
-                        update_fields=[
-                            "callback_data",
-                            "result_code",
-                            "result_description",
-                            "status",
-                            "updated_at",
-                        ]
-                    )
-
-                    logger.error(
-                        "Callback verification mismatch: reference=%s "
-                        "valid_amount=%s valid_phone=%s",
-                        payment.payment_reference,
-                        valid_amount,
-                        valid_phone,
-                    )
-
-                    return JsonResponse(
-                        {
-                            "ResultCode": 0,
-                            "ResultDesc": "Accepted for verification",
-                        },
-                        status=200,
-                    )
-
-                # Prevent reuse of the same M-Pesa receipt.
-                duplicate_receipt = Payment.objects.filter(
-                    mpesa_receipt_number=receipt
-                ).exclude(pk=payment.pk).exists()
-
-                if duplicate_receipt:
-                    payment.status = Payment.Status.PENDING
-                    payment.result_description = (
-                        "This M-Pesa receipt is already associated "
-                        "with another payment. Manual verification is required."
-                    )
-
-                    payment.save(
-                        update_fields=[
-                            "callback_data",
-                            "result_code",
-                            "result_description",
-                            "status",
-                            "updated_at",
-                        ]
-                    )
-
-                    logger.critical(
-                        "Duplicate M-Pesa receipt detected: %s",
-                        receipt,
-                    )
-
-                    return JsonResponse(
-                        {
-                            "ResultCode": 0,
-                            "ResultDesc": "Accepted for verification",
-                        },
-                        status=200,
-                    )
-
-                # Prevent two successful payments for one order.
-                another_successful_payment = Payment.objects.filter(
-                    order=order,
-                    status=Payment.Status.SUCCESS,
-                ).exclude(pk=payment.pk).exists()
-
-                if another_successful_payment:
-                    payment.status = Payment.Status.PENDING
-                    payment.result_description = (
-                        "Another payment for this order is already successful. "
-                        "This transaction requires manual verification."
-                    )
-
-                    payment.save(
-                        update_fields=[
-                            "callback_data",
-                            "result_code",
-                            "result_description",
-                            "status",
-                            "updated_at",
-                        ]
-                    )
-
-                    logger.critical(
-                        "Possible duplicate order payment: reference=%s",
-                        payment.payment_reference,
-                    )
-
-                    return JsonResponse(
-                        {
-                            "ResultCode": 0,
-                            "ResultDesc": "Accepted for verification",
-                        },
-                        status=200,
-                    )
-
-                # All verification passed. Mark payment successful.
-                payment.status = Payment.Status.SUCCESS
-                payment.mpesa_receipt_number = receipt
-                payment.paid_at = payment.paid_at or timezone.now()
-                payment.result_description = (
-                    "M-Pesa payment completed successfully."
-                )
-
-                try:
-                    payment.save(
-                        update_fields=[
-                            "callback_data",
-                            "result_code",
-                            "result_description",
-                            "status",
-                            "mpesa_receipt_number",
-                            "paid_at",
-                            "updated_at",
-                        ]
-                    )
-
-                except IntegrityError:
-                    logger.exception(
-                        "Could not save M-Pesa receipt due to a database "
-                        "integrity conflict. Reference=%s",
-                        payment.payment_reference,
-                    )
-                    raise
-
-                # Update the order after the payment is saved.
-                order.payment_status = Order.PaymentStatus.PAID
-                order.save(
-                    update_fields=[
-                        "payment_status",
-                        "updated_at",
-                    ]
-                )
-
-                # Activate the rider selected during checkout.
-                # This runs only after all payment checks have passed.
-                # Vendor deliveries are not assigned to GASLINK riders.
-                activation_succeeded = activate_paid_delivery(order)
-
-                if not activation_succeeded:
-                    logger.warning(
-                        "Payment succeeded, but rider activation did not "
-                        "complete. order_id=%s payment_reference=%s",
-                        order.pk,
-                        payment.payment_reference,
-                    )
-
-                logger.info(
-                    "M-PESA PAYMENT SUCCESSFUL: reference=%s "
-                    "receipt=%s order_id=%s",
-                    payment.payment_reference,
-                    receipt,
-                    order.pk,
-                )
-
-            # -------------------------------------------------
-            # FAILED SAFARICOM RESULT
-            # -------------------------------------------------
-
-            else:
-                payment.status = Payment.Status.FAILED
-
-                payment.save(
-                    update_fields=[
-                        "callback_data",
-                        "result_code",
-                        "result_description",
-                        "status",
-                        "updated_at",
-                    ]
-                )
-
-                refresh_order_payment_status(order)
-
-                logger.warning(
-                    "M-Pesa payment failed: reference=%s result_code=%s",
-                    payment.payment_reference,
-                    result_code,
-                )
+        logger.warning(
+            "No payment found for CheckoutRequestID: %s",
+            checkout_request_id,
+        )
 
         return JsonResponse(
-            {"ResultCode": 0, "ResultDesc": "Accepted"},
+            {
+                "ResultCode": 0,
+                "ResultDesc": "Callback received",
+            },
             status=200,
         )
 
     except Exception:
+
         logger.exception(
-            "CRITICAL ERROR processing Safaricom callback. "
+            "Critical error processing Safaricom callback: "
             "CheckoutRequestID=%s",
             checkout_request_id,
         )
 
         return JsonResponse(
-            {"ResultCode": 1, "ResultDesc": "Callback processing failed"},
+            {
+                "ResultCode": 1,
+                "ResultDesc": "Callback processing failed",
+            },
             status=500,
         )
+
 
 # =========================================================
 # PAYMENT SUCCESS / PENDING PAGE
@@ -1143,6 +1922,7 @@ def mpesa_callback(request):
 
 @login_required
 def payment_success(request, payment_reference):
+
     payment = get_object_or_404(
         Payment.objects.select_related("order"),
         payment_reference=payment_reference,
@@ -1158,6 +1938,7 @@ def payment_success(request, payment_reference):
         },
     )
 
+
 # =========================================================
 # PAYMENT STATUS API
 # =========================================================
@@ -1165,6 +1946,7 @@ def payment_success(request, payment_reference):
 @login_required
 @require_GET
 def payment_status_api(request, payment_reference):
+
     payment = get_object_or_404(
         Payment.objects.select_related("order"),
         payment_reference=payment_reference,
@@ -1174,11 +1956,16 @@ def payment_status_api(request, payment_reference):
     paid_at = None
 
     if payment.paid_at:
+
         paid_at = timezone.localtime(
             payment.paid_at
-        ).strftime("%d %b %Y, %H:%M")
+        ).strftime(
+            "%d %b %Y, %H:%M"
+        )
 
-    is_successful = payment.status == Payment.Status.SUCCESS
+    is_successful = (
+        payment.status == Payment.Status.SUCCESS
+    )
 
     is_failed = payment.status in [
         Payment.Status.FAILED,
@@ -1192,15 +1979,28 @@ def payment_status_api(request, payment_reference):
     ]
 
     if is_successful:
+
         message = "Payment successful."
+
     elif payment.status == Payment.Status.CANCELLED:
+
         message = "Payment was cancelled."
+
     elif payment.status == Payment.Status.REVERSED:
+
         message = "Payment was reversed."
+
     elif payment.status == Payment.Status.FAILED:
-        message = "Payment failed. Please check the payment details."
+
+        message = (
+            "Payment failed. Please check the payment details."
+        )
+
     else:
-        message = "Waiting for Safaricom payment confirmation."
+
+        message = (
+            "Waiting for Safaricom payment confirmation."
+        )
 
     return JsonResponse(
         {
@@ -1216,12 +2016,14 @@ def payment_status_api(request, payment_reference):
         }
     )
 
+
 # =========================================================
 # PAYMENT FAILED PAGE
 # =========================================================
 
 @login_required
 def payment_failed(request, payment_reference):
+
     payment = get_object_or_404(
         Payment.objects.select_related("order"),
         payment_reference=payment_reference,
@@ -1237,12 +2039,14 @@ def payment_failed(request, payment_reference):
         },
     )
 
+
 # =========================================================
 # CUSTOMER PAYMENT HISTORY
 # =========================================================
 
 @login_required
 def payment_history(request):
+
     payments = Payment.objects.filter(
         order__customer=request.user
     ).select_related(
@@ -1253,16 +2057,20 @@ def payment_history(request):
 
     context = {
         "payments": payments,
+
         "total_payments": payments.count(),
+
         "successful_payments": payments.filter(
             status=Payment.Status.SUCCESS
         ).count(),
+
         "pending_payments": payments.filter(
             status__in=[
                 Payment.Status.INITIATED,
                 Payment.Status.PENDING,
             ]
         ).count(),
+
         "failed_payments": payments.filter(
             status__in=[
                 Payment.Status.FAILED,
