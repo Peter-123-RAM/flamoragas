@@ -1,6 +1,7 @@
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 
 from .models import Product, ProductCategory
 
@@ -36,6 +37,7 @@ class ProductForm(forms.ModelForm):
             'name': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'Enter product name',
+                'maxlength': 200,
             }),
 
             'category': forms.Select(attrs={
@@ -49,6 +51,7 @@ class ProductForm(forms.ModelForm):
             'brand': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'Enter brand name (optional)',
+                'maxlength': 100,
             }),
 
             'cylinder_size': forms.NumberInput(attrs={
@@ -74,6 +77,7 @@ class ProductForm(forms.ModelForm):
             'stock_quantity': forms.NumberInput(attrs={
                 'class': 'form-control',
                 'min': '0',
+                'step': '1',
             }),
 
             'image': forms.ClearableFileInput(attrs={
@@ -90,15 +94,30 @@ class ProductForm(forms.ModelForm):
         }
 
     # ==================================================
-    # INITIALIZE FORM
+    # INITIALIZATION
     # ==================================================
 
     def __init__(self, *args, **kwargs):
 
-        # The vendor will be passed from products/views.py.
+        # The authenticated vendor must be passed by the view
+        # or trusted business-action handler.
         self.vendor = kwargs.pop('vendor', None)
 
         super().__init__(*args, **kwargs)
+
+        # ----------------------------------------------
+        # VENDOR OWNERSHIP PROTECTION
+        # ----------------------------------------------
+
+        if self.instance and self.instance.pk:
+
+            if self.vendor is not None:
+
+                if self.instance.vendor_id != self.vendor.pk:
+
+                    raise ValidationError(
+                        'You cannot edit a product belonging to another vendor.'
+                    )
 
         # ----------------------------------------------
         # PRODUCT CATEGORIES
@@ -151,6 +170,36 @@ class ProductForm(forms.ModelForm):
         self.fields['price'].required = True
         self.fields['stock_quantity'].required = True
 
+        self.fields['description'].required = True
+
+        # ----------------------------------------------
+        # PRODUCT IMAGE
+        # ----------------------------------------------
+
+        self.fields['image'].required = False
+
+    # ==================================================
+    # NAME VALIDATION
+    # ==================================================
+
+    def clean_name(self):
+
+        name = self.cleaned_data.get('name')
+
+        if not name:
+            raise forms.ValidationError(
+                'Please enter a product name.'
+            )
+
+        name = name.strip()
+
+        if not name:
+            raise forms.ValidationError(
+                'Product name cannot be empty.'
+            )
+
+        return name
+
     # ==================================================
     # PRICE VALIDATION
     # ==================================================
@@ -159,7 +208,7 @@ class ProductForm(forms.ModelForm):
 
         price = self.cleaned_data.get('price')
 
-        if price is not None and price <= 0:
+        if price is None or price <= 0:
 
             raise forms.ValidationError(
                 'Product price must be greater than zero.'
@@ -177,11 +226,13 @@ class ProductForm(forms.ModelForm):
 
         product_type = self.cleaned_data.get('product_type')
 
-        if product_type in [
+        cylinder_products = [
             Product.ProductType.REFILL,
             Product.ProductType.EXCHANGE,
             Product.ProductType.CYLINDER,
-        ] and not size:
+        ]
+
+        if product_type in cylinder_products and size is None:
 
             raise forms.ValidationError(
                 'Please specify the cylinder size in kilograms.'
@@ -235,6 +286,57 @@ class ProductForm(forms.ModelForm):
 
         available = cleaned_data.get('is_available')
 
+        category = cleaned_data.get('category')
+
+        product_type = cleaned_data.get('product_type')
+
+        description = cleaned_data.get('description')
+
+        # ----------------------------------------------
+        # CATEGORY VALIDATION
+        # ----------------------------------------------
+
+        if category is None:
+
+            self.add_error(
+                'category',
+                'Please select a product category.'
+            )
+
+        # ----------------------------------------------
+        # PRODUCT TYPE VALIDATION
+        # ----------------------------------------------
+
+        valid_product_types = [
+            choice[0]
+            for choice in Product.ProductType.choices
+        ]
+
+        if (
+            product_type
+            and product_type not in valid_product_types
+        ):
+
+            self.add_error(
+                'product_type',
+                'Please select a valid product type.'
+            )
+
+        # ----------------------------------------------
+        # DESCRIPTION VALIDATION
+        # ----------------------------------------------
+
+        if description is not None and not description.strip():
+
+            self.add_error(
+                'description',
+                'Please provide a product description.'
+            )
+
+        # ----------------------------------------------
+        # STOCK VALIDATION
+        # ----------------------------------------------
+
         if stock is not None and stock < 0:
 
             self.add_error(
@@ -259,12 +361,44 @@ class ProductForm(forms.ModelForm):
 
         product = super().save(commit=False)
 
-        # Attach the logged-in vendor when creating a product.
-        if self.vendor is not None and not product.pk:
+        # ----------------------------------------------
+        # VENDOR OWNERSHIP
+        # ----------------------------------------------
+
+        if not product.pk:
+
+            if self.vendor is None:
+
+                raise ValidationError(
+                    'A verified vendor account is required to create a product.'
+                )
+
             product.vendor = self.vendor
 
+        else:
+
+            if self.vendor is not None:
+
+                if product.vendor_id != self.vendor.pk:
+
+                    raise ValidationError(
+                        'You cannot modify another vendor\'s product.'
+                    )
+
+        # ----------------------------------------------
+        # MODEL VALIDATION
+        # ----------------------------------------------
+
+        product.full_clean()
+
+        # ----------------------------------------------
+        # SAVE PRODUCT
+        # ----------------------------------------------
+
         if commit:
+
             product.save()
+
             self.save_m2m()
 
         return product

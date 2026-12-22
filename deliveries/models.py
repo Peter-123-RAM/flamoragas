@@ -28,7 +28,7 @@ class Delivery(models.Model):
         CANCELLED = 'CANCELLED', 'Cancelled'
 
     # -----------------------------------------------------
-    # DELIVERY RELATIONSHIPS
+    # DELIVERY IDENTIFICATION
     # -----------------------------------------------------
 
     order = models.OneToOneField(
@@ -46,9 +46,30 @@ class Delivery(models.Model):
         limit_choices_to={'role': 'RIDER'}
     )
 
+    # Preserve the original UUID tracking number.
     tracking_number = models.UUIDField(
         default=uuid.uuid4,
         unique=True,
+        editable=False
+    )
+
+    # Customer-facing delivery reference.
+    # Example: DLV-20261222-A1B2C3D4
+    delivery_reference = models.CharField(
+        max_length=32,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False
+    )
+
+    # Customer-facing tracking reference.
+    # Example: TRK-20261222-E5F6G7H8
+    tracking_reference = models.CharField(
+        max_length=32,
+        unique=True,
+        null=True,
+        blank=True,
         editable=False
     )
 
@@ -67,9 +88,17 @@ class Delivery(models.Model):
         blank=True
     )
 
-    recipient_name = models.CharField(max_length=150)
-    delivery_phone = models.CharField(max_length=20)
-    delivery_address = models.CharField(max_length=255)
+    recipient_name = models.CharField(
+        max_length=150
+    )
+
+    delivery_phone = models.CharField(
+        max_length=20
+    )
+
+    delivery_address = models.CharField(
+        max_length=255
+    )
 
     delivery_town = models.CharField(
         max_length=100,
@@ -138,6 +167,139 @@ class Delivery(models.Model):
                 name='delivery_rider_status_idx'
             ),
         ]
+
+    # -----------------------------------------------------
+    # REFERENCE GENERATION
+    # -----------------------------------------------------
+
+    @staticmethod
+    def _generate_reference(prefix):
+        """
+        Generate a readable delivery reference.
+
+        Examples:
+            DLV-20261222-A1B2C3D4
+            TRK-20261222-E5F6G7H8
+
+        UUID suffixes make accidental collisions
+        extremely unlikely. Database unique constraints
+        provide an additional uniqueness safeguard.
+        """
+
+        date_part = timezone.localdate().strftime('%Y%m%d')
+        unique_part = uuid.uuid4().hex[:8].upper()
+
+        return f'{prefix}-{date_part}-{unique_part}'
+
+    @classmethod
+    def generate_delivery_reference(cls):
+        return cls._generate_reference('DLV')
+
+    @classmethod
+    def generate_tracking_reference(cls):
+        return cls._generate_reference('TRK')
+
+    # -----------------------------------------------------
+    # SAVE DELIVERY
+    # -----------------------------------------------------
+
+    def save(self, *args, **kwargs):
+        """
+        Generate readable references automatically.
+
+        Existing UUID fields remain unchanged.
+
+        Also populate delivery information from the
+        associated order when the corresponding delivery
+        fields have not been provided.
+        """
+
+        generated_fields = set()
+
+        if not self.delivery_reference:
+            self.delivery_reference = (
+                self.generate_delivery_reference()
+            )
+            generated_fields.add('delivery_reference')
+
+        if not self.tracking_reference:
+            self.tracking_reference = (
+                self.generate_tracking_reference()
+            )
+            generated_fields.add('tracking_reference')
+
+        if self.order_id:
+
+            order = self.order
+
+            if not self.pickup_address:
+                self.pickup_address = (
+                    getattr(order.vendor, 'address', '') or ''
+                )
+
+            if not self.recipient_name:
+                self.recipient_name = order.recipient_name
+
+            if not self.delivery_phone:
+                self.delivery_phone = order.delivery_phone
+
+            if not self.delivery_address:
+                self.delivery_address = order.delivery_address
+
+            if not self.delivery_town:
+                self.delivery_town = order.delivery_town
+
+            if self.delivery_latitude is None:
+                self.delivery_latitude = getattr(
+                    order,
+                    'delivery_latitude',
+                    None
+                )
+
+            if self.delivery_longitude is None:
+                self.delivery_longitude = getattr(
+                    order,
+                    'delivery_longitude',
+                    None
+                )
+
+        update_fields = kwargs.get('update_fields')
+
+        if update_fields is not None and generated_fields:
+            kwargs['update_fields'] = (
+                set(update_fields) | generated_fields
+            )
+
+        super().save(*args, **kwargs)
+
+    # -----------------------------------------------------
+    # DISPLAY REFERENCES
+    # -----------------------------------------------------
+
+    @property
+    def display_delivery_reference(self):
+        """
+        Customer-facing delivery identifier.
+        """
+
+        return (
+            self.delivery_reference
+            or str(self.tracking_number)
+        )
+
+    @property
+    def display_tracking_reference(self):
+        """
+        Customer-facing tracking identifier.
+
+        Falls back to the original UUID for records
+        not yet populated by the data migration.
+        """
+
+        return (
+            self.tracking_reference
+            or str(self.tracking_number)
+        )
 
     # -----------------------------------------------------
     # PAYMENT HELPERS
@@ -371,49 +533,6 @@ class Delivery(models.Model):
                         'Longitude must be between -180 and 180.'
                     )
                 })
-
-    # -----------------------------------------------------
-    # AUTOMATIC ORDER INFORMATION
-    # -----------------------------------------------------
-
-    def save(self, *args, **kwargs):
-
-        if self.order_id:
-
-            order = self.order
-
-            if not self.pickup_address:
-                self.pickup_address = (
-                    getattr(order.vendor, 'address', '') or ''
-                )
-
-            if not self.recipient_name:
-                self.recipient_name = order.recipient_name
-
-            if not self.delivery_phone:
-                self.delivery_phone = order.delivery_phone
-
-            if not self.delivery_address:
-                self.delivery_address = order.delivery_address
-
-            if not self.delivery_town:
-                self.delivery_town = order.delivery_town
-
-            if self.delivery_latitude is None:
-                self.delivery_latitude = getattr(
-                    order,
-                    'delivery_latitude',
-                    None
-                )
-
-            if self.delivery_longitude is None:
-                self.delivery_longitude = getattr(
-                    order,
-                    'delivery_longitude',
-                    None
-                )
-
-        super().save(*args, **kwargs)
 
     # -----------------------------------------------------
     # DEDUCT PRODUCT STOCK
@@ -890,6 +1009,6 @@ class Delivery(models.Model):
     def __str__(self):
 
         return (
-            f"Delivery {self.tracking_number} "
-            f"- Order {self.order.order_number}"
+            f"Delivery {self.display_delivery_reference} "
+            f"- Order {self.order.display_order_number}"
         )

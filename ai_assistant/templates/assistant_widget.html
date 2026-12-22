@@ -1,0 +1,341 @@
+
+{% load static %}
+
+{# ==========================================================
+   GASLINK AI - GLOBAL FLOATING ASSISTANT
+   Available to guests, customers, vendors and riders.
+   ========================================================== #}
+
+<div
+    class="ai-widget"
+    id="gaslinkAIWidget"
+    data-agent-type="{% if request.user.is_authenticated and request.user.is_active %}{{ request.user.role|default:'GUEST' }}{% else %}GUEST{% endif %}"
+    data-authenticated="{% if request.user.is_authenticated and request.user.is_active %}true{% else %}false{% endif %}"
+>
+
+    <!-- ======================================================
+         FLOATING ASSISTANT BUTTON
+         ====================================================== -->
+
+    <button
+        type="button"
+        class="ai-widget-toggle"
+        id="aiWidgetToggle"
+        aria-label="Open FLAMORA AI Assistant"
+        aria-expanded="false"
+        aria-controls="aiWidgetPanel"
+    >
+        <span class="ai-widget-toggle-icon">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+        </span>
+
+        <span class="ai-widget-toggle-text ai-widget-toggle-label">
+            Ask FLAMORA AI
+        </span>
+
+        <span
+            class="ai-widget-notification"
+            aria-hidden="true"
+        ></span>
+    </button>
+
+
+    <!-- ======================================================
+         FLOATING CHAT PANEL
+         ====================================================== -->
+
+    <section
+        class="ai-widget-panel"
+        id="aiWidgetPanel"
+        aria-label="FLAMORA AI Assistant"
+        aria-hidden="true"
+        hidden
+    >
+
+        <!-- HEADER -->
+
+        <header class="ai-widget-header">
+
+            <div class="ai-widget-header-info">
+
+                <div class="ai-widget-avatar ai-widget-header-icon">
+                    <i class="fa-solid fa-fire-flame-curved"></i>
+                </div>
+
+                <div class="ai-widget-heading">
+
+                    <strong>FLAMORA AI</strong>
+
+                    <span class="ai-widget-role">
+
+                        <span class="ai-widget-status-dot"></span>
+
+                        {% if request.user.is_authenticated and request.user.is_active %}
+
+                            {% if request.user.role == "CUSTOMER" %}
+                                Customer Assistant
+
+                            {% elif request.user.role == "VENDOR" %}
+                                Vendor Assistant
+
+                            {% elif request.user.role == "RIDER" %}
+                                Rider Assistant
+
+                            {% else %}
+                                FLAMORA Assistant
+                            {% endif %}
+
+                        {% else %}
+                            LPG Shopping Assistant
+                        {% endif %}
+
+                    </span>
+
+                </div>
+
+            </div>
+
+
+            <div class="ai-widget-header-actions">
+
+                <a
+                    href="{% url 'ai_assistant:chat' %}"
+                    class="ai-widget-fullscreen"
+                    title="Open full assistant"
+                    aria-label="Open full assistant"
+                >
+                    <i class="fa-solid fa-expand"></i>
+                </a>
+
+                <button
+                    type="button"
+                    id="aiWidgetClose"
+                    class="ai-widget-close"
+                    aria-label="Close assistant"
+                >
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+
+            </div>
+
+        </header>
+
+
+        <!-- ==================================================
+             MESSAGES AREA
+             ================================================== -->
+
+        <div
+            class="ai-widget-messages"
+            id="aiWidgetMessages"
+            aria-live="polite"
+            aria-relevant="additions"
+        >
+
+            <div class="ai-widget-welcome">
+
+                <div class="ai-widget-welcome-icon">
+                    <i class="fa-solid fa-sparkles"></i>
+                </div>
+
+                <h3>
+                    {% if request.user.is_authenticated and request.user.is_active %}
+                        Welcome back!
+                    {% else %}
+                        Hello! Welcome to FLAMORA.
+                    {% endif %}
+                </h3>
+
+                <p>
+
+                    {% if request.user.is_authenticated and request.user.is_active %}
+
+                        {% if request.user.role == "CUSTOMER" %}
+                            I'm your FLAMORA assistant. Ask me about LPG products, vendors, orders and deliveries.
+
+                        {% elif request.user.role == "VENDOR" %}
+                            I'm your business assistant. Ask me about your products, business and incoming orders.
+
+                        {% elif request.user.role == "RIDER" %}
+                            I'm your delivery assistant. Ask me about your assigned deliveries and delivery operations.
+
+                        {% else %}
+                            I can help you understand FLAMORA and its services.
+                        {% endif %}
+
+                    {% else %}
+
+                        I'm your FLAMORA AI assistant. Ask me about LPG products, gas refills, vendors, delivery services and how to get started.
+
+                    {% endif %}
+
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================================
+             QUICK SUGGESTIONS
+             ================================================== -->
+
+        <div class="ai-widget-suggestions">
+
+            {% if request.user.is_authenticated and request.user.is_active %}
+
+                {% if request.user.role == "CUSTOMER" %}
+
+                    <button
+                        type="button"
+                        class="ai-widget-suggestion"
+                        data-prompt="Find available gas refill products."
+                    >
+                        Find gas refills
+                    </button>
+
+                    <button
+                        type="button"
+                        class="ai-widget-suggestion"
+                        data-prompt="How can I track my order?"
+                    >
+                        Track my order
+                    </button>
+
+                {% elif request.user.role == "VENDOR" %}
+
+                    <button
+                        type="button"
+                        class="ai-widget-suggestion"
+                        data-prompt="Show me my products."
+                    >
+                        My products
+                    </button>
+
+                    <button
+                        type="button"
+                        class="ai-widget-suggestion"
+                        data-prompt="Help me review my incoming orders."
+                    >
+                        My orders
+                    </button>
+
+                {% elif request.user.role == "RIDER" %}
+
+                    <button
+                        type="button"
+                        class="ai-widget-suggestion"
+                        data-prompt="Show my assigned deliveries."
+                    >
+                        My deliveries
+                    </button>
+
+                    <button
+                        type="button"
+                        class="ai-widget-suggestion"
+                        data-prompt="How do I update a delivery status?"
+                    >
+                        Delivery help
+                    </button>
+
+                {% endif %}
+
+            {% else %}
+
+                <button
+                    type="button"
+                    class="ai-widget-suggestion"
+                    data-prompt="What LPG products are available on FLAMORA?"
+                >
+                    Explore LPG products
+                </button>
+
+                <button
+                    type="button"
+                    class="ai-widget-suggestion"
+                    data-prompt="How does FLAMORA delivery work?"
+                >
+                    Delivery services
+                </button>
+
+                <button
+                    type="button"
+                    class="ai-widget-suggestion"
+                    data-prompt="How can I register as a customer or vendor?"
+                >
+                    How to get started
+                </button>
+
+            {% endif %}
+
+        </div>
+
+
+        <!-- ==================================================
+             MESSAGE INPUT
+             ================================================== -->
+
+        <form
+            class="ai-widget-form ai-widget-input-area"
+            id="aiWidgetForm"
+            method="POST"
+            action="{% url 'ai_assistant:send_message' %}"
+        >
+
+            {% csrf_token %}
+
+            <input
+                type="hidden"
+                id="aiWidgetConversationId"
+                name="conversation_id"
+                value=""
+            >
+
+            <div class="ai-widget-input-wrapper">
+
+                <textarea
+                    id="aiWidgetInput"
+                    name="message"
+                    placeholder="Ask FLAMORA AI..."
+                    rows="1"
+                    maxlength="4000"
+                    required
+                    aria-label="Your message"
+                ></textarea>
+
+                <button
+                    type="submit"
+                    id="aiWidgetSend"
+                    class="ai-widget-send"
+                    aria-label="Send message"
+                >
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+
+            </div>
+
+
+            <!-- FOOTER -->
+
+            <div class="ai-widget-footer ai-widget-footer-text">
+
+                <span>
+                    <i class="fa-solid fa-shield-halved"></i>
+                    {% if request.user.is_authenticated and request.user.is_active %}
+                        Private conversation
+                    {% else %}
+                        Public assistant
+                    {% endif %}
+                </span>
+
+                <span>
+                    AI powered by Gemini
+                </span>
+
+            </div>
+
+        </form>
+
+    </section>
+
+</div>

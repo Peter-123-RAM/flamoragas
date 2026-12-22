@@ -1,36 +1,36 @@
 
 {% extends 'base.html' %}
 
-{% block title %}Payment Failed | GASLINK KISII{% endblock %}
+{% block title %}Payment Failed | FLAMORA GAS{% endblock %}
 
 {% block extra_css %}
 <style>
     .failed-wrapper {
-        max-width: 750px;
+        max-width: 760px;
         margin: 45px auto;
         padding: 20px;
     }
 
     .failed-card {
-        background: #fff;
+        background: #ffffff;
         border: 1px solid #e5e7eb;
-        border-radius: 16px;
+        border-radius: 18px;
         padding: 35px;
         text-align: center;
-        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.06);
+        box-shadow: 0 5px 25px rgba(0, 0, 0, 0.06);
     }
 
     .failed-icon {
-        width: 85px;
-        height: 85px;
+        width: 86px;
+        height: 86px;
         margin: 0 auto 20px;
         border-radius: 50%;
         background: #fee2e2;
-        color: #dc2626;
+        color: #b91c1c;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 40px;
+        font-size: 42px;
         font-weight: 700;
     }
 
@@ -50,6 +50,7 @@
 
     .payment-details {
         background: #f8fafc;
+        border: 1px solid #e2e8f0;
         border-radius: 12px;
         padding: 22px;
         text-align: left;
@@ -59,14 +60,16 @@
     .payment-details h2 {
         color: #172b4d;
         font-size: 17px;
-        margin-bottom: 20px;
+        font-weight: 700;
+        margin-bottom: 15px;
     }
 
     .detail-row {
         display: flex;
         justify-content: space-between;
+        align-items: center;
         gap: 15px;
-        padding: 11px 0;
+        padding: 12px 0;
         border-bottom: 1px solid #e2e8f0;
         font-size: 14px;
     }
@@ -75,8 +78,9 @@
         border-bottom: none;
     }
 
-    .detail-row span {
+    .detail-row > span:first-child {
         color: #64748b;
+        flex-shrink: 0;
     }
 
     .detail-row strong {
@@ -90,38 +94,67 @@
         font-size: 19px;
     }
 
-    .failed-label {
+    .status-label {
         display: inline-block;
         padding: 6px 12px;
         border-radius: 20px;
-        background: #fee2e2;
-        color: #991b1b;
         font-size: 12px;
         font-weight: 700;
+    }
+
+    .failed-label {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .cancelled-label {
+        background: #ffedd5;
+        color: #9a3412;
+    }
+
+    .reversed-label {
+        background: #f3e8ff;
+        color: #6b21a8;
     }
 
     .error-notice {
         background: #fef2f2;
         border: 1px solid #fecaca;
         color: #991b1b;
-        padding: 15px;
+        padding: 16px;
         border-radius: 10px;
         font-size: 13px;
-        line-height: 1.6;
-        margin-bottom: 25px;
+        line-height: 1.7;
+        margin-bottom: 20px;
         text-align: left;
+        overflow-wrap: anywhere;
     }
 
     .help-notice {
         background: #eff6ff;
         border: 1px solid #bfdbfe;
         color: #1e40af;
-        padding: 15px;
+        padding: 16px;
         border-radius: 10px;
         font-size: 13px;
-        line-height: 1.6;
+        line-height: 1.7;
         margin-bottom: 25px;
         text-align: left;
+    }
+
+    .help-notice strong,
+    .error-notice strong {
+        display: block;
+        margin-bottom: 7px;
+    }
+
+    .help-notice ul {
+        padding-left: 20px;
+        margin: 8px 0 0;
+    }
+
+    .help-notice li {
+        margin-bottom: 5px;
     }
 
     .action-buttons {
@@ -138,17 +171,22 @@
         text-decoration: none;
         font-weight: 600;
         font-size: 14px;
-        transition: 0.2s ease;
+        transition: background 0.2s ease, transform 0.2s ease;
+    }
+
+    .btn:hover {
+        transform: translateY(-1px);
+        text-decoration: none;
     }
 
     .btn-primary {
-        background: #16a34a;
-        color: #fff;
+        background: #087443;
+        color: #ffffff;
     }
 
     .btn-primary:hover {
-        background: #15803d;
-        color: #fff;
+        background: #065c35;
+        color: #ffffff;
     }
 
     .btn-secondary {
@@ -162,16 +200,43 @@
     }
 
     @media (max-width: 600px) {
+        .failed-wrapper {
+            margin: 20px auto;
+            padding: 12px;
+        }
+
         .failed-card {
-            padding: 23px 17px;
+            padding: 25px 17px;
         }
 
         .failed-card h1 {
             font-size: 23px;
         }
 
+        .failed-description {
+            font-size: 14px;
+        }
+
+        .payment-details {
+            padding: 16px;
+        }
+
         .detail-row {
             font-size: 12px;
+            gap: 10px;
+        }
+
+        .amount {
+            font-size: 16px;
+        }
+
+        .action-buttons {
+            flex-direction: column;
+        }
+
+        .btn {
+            width: 100%;
+            box-sizing: border-box;
         }
     }
 </style>
@@ -183,37 +248,71 @@
 
     <div class="failed-card">
 
-        <div class="failed-icon">
-            !
+        <!-- PAYMENT STATUS ICON -->
+        <div class="failed-icon" aria-hidden="true">
+            {% if payment.status == 'CANCELLED' %}
+                ×
+            {% elif payment.status == 'REVERSED' %}
+                ↶
+            {% else %}
+                !
+            {% endif %}
         </div>
 
-        <h1>Payment Could Not Be Completed</h1>
 
+        <!-- PAGE HEADING -->
+        <h1>
+            {% if payment.status == 'CANCELLED' %}
+                Payment Cancelled
+            {% elif payment.status == 'REVERSED' %}
+                Payment Reversed
+            {% else %}
+                Payment Could Not Be Completed
+            {% endif %}
+        </h1>
+
+
+        <!-- DESCRIPTION -->
         <p class="failed-description">
-            We could not confirm your payment. Do not worry:
-            your order details are still available.
-            You can review the payment information and try again.
+            {% if payment.status == 'CANCELLED' %}
+                This payment request was cancelled before completion.
+                Your order details are still available below.
+            {% elif payment.status == 'REVERSED' %}
+                This transaction has been reversed.
+                Please check your M-Pesa messages and contact our support
+                team if you need assistance.
+            {% else %}
+                We could not confirm your payment.
+                Your order details are still available, and you can review
+                the transaction before attempting another payment.
+            {% endif %}
         </p>
 
 
-        <!-- PAYMENT DETAILS -->
+        <!-- PAYMENT INFORMATION -->
         <div class="payment-details">
 
             <h2>Payment Information</h2>
 
             <div class="detail-row">
                 <span>Payment Reference</span>
-                <strong>{{ payment.payment_reference }}</strong>
+                <strong>
+                    {{ payment.payment_reference }}
+                </strong>
             </div>
 
             <div class="detail-row">
                 <span>Order Number</span>
-                <strong>{{ payment.order.order_number }}</strong>
+                <strong>
+                    {{ payment.order.display_order_number|default:payment.order.order_number }}
+                </strong>
             </div>
 
             <div class="detail-row">
                 <span>Payment Method</span>
-                <strong>{{ payment.get_method_display }}</strong>
+                <strong>
+                    {{ payment.get_method_display }}
+                </strong>
             </div>
 
             <div class="detail-row">
@@ -225,70 +324,139 @@
 
             {% if payment.phone_number %}
                 <div class="detail-row">
-                    <span>Phone Number</span>
-                    <strong>{{ payment.phone_number }}</strong>
+                    <span>M-Pesa Phone</span>
+                    <strong>
+                        {{ payment.phone_number }}
+                    </strong>
+                </div>
+            {% endif %}
+
+            {% if payment.mpesa_receipt_number %}
+                <div class="detail-row">
+                    <span>M-Pesa Receipt</span>
+                    <strong>
+                        {{ payment.mpesa_receipt_number }}
+                    </strong>
                 </div>
             {% endif %}
 
             <div class="detail-row">
                 <span>Payment Status</span>
                 <strong>
-                    <span class="failed-label">
-                        {{ payment.get_status_display }}
-                    </span>
+                    {% if payment.status == 'CANCELLED' %}
+                        <span class="status-label cancelled-label">
+                            {{ payment.get_status_display }}
+                        </span>
+                    {% elif payment.status == 'REVERSED' %}
+                        <span class="status-label reversed-label">
+                            {{ payment.get_status_display }}
+                        </span>
+                    {% else %}
+                        <span class="status-label failed-label">
+                            {{ payment.get_status_display }}
+                        </span>
+                    {% endif %}
                 </strong>
             </div>
 
-            {% if payment.result_code %}
+            {% if payment.result_code != None %}
                 <div class="detail-row">
-                    <span>Result Code</span>
-                    <strong>{{ payment.result_code }}</strong>
+                    <span>Transaction Result Code</span>
+                    <strong>
+                        {{ payment.result_code }}
+                    </strong>
                 </div>
             {% endif %}
 
             <div class="detail-row">
                 <span>Date Initiated</span>
-                <strong>{{ payment.created_at|date:"d M Y, H:i" }}</strong>
+                <strong>
+                    {{ payment.created_at|date:"d M Y, H:i" }}
+                </strong>
             </div>
+
+            {% if payment.paid_at %}
+                <div class="detail-row">
+                    <span>Date Paid</span>
+                    <strong>
+                        {{ payment.paid_at|date:"d M Y, H:i" }}
+                    </strong>
+                </div>
+            {% endif %}
 
         </div>
 
 
-        <!-- ERROR MESSAGE -->
+        <!-- TRANSACTION RESULT -->
         <div class="error-notice">
-            <strong>Payment Information:</strong>
+
+            <strong>Transaction Information</strong>
 
             {% if payment.result_description %}
                 {{ payment.result_description }}
+            {% elif payment.status == 'CANCELLED' %}
+                The payment request was cancelled. You may initiate another
+                payment after checking your M-Pesa transaction messages.
+            {% elif payment.status == 'REVERSED' %}
+                The payment was reversed. Confirm the transaction details
+                with Safaricom before making another payment.
             {% else %}
-                The transaction was not completed or Safaricom did not
-                confirm the payment. Please check your phone and M-Pesa
-                transaction status before trying again.
+                The transaction was not completed or Safaricom has not
+                confirmed the payment. Check your M-Pesa messages and
+                transaction history before trying again.
             {% endif %}
+
         </div>
 
 
-        <!-- HELP INFORMATION -->
+        <!-- IMPORTANT PAYMENT GUIDANCE -->
         <div class="help-notice">
+
             <strong>What should you do?</strong>
+
             <ul>
-                <li>Check that your M-Pesa account has sufficient funds.</li>
-                <li>Confirm that you entered the correct phone number.</li>
-                <li>Ensure your phone can receive M-Pesa prompts.</li>
-                <li>If money was deducted, do not pay again until the transaction is checked.</li>
+                <li>
+                    Confirm that your M-Pesa account has sufficient funds.
+                </li>
+
+                <li>
+                    Check that you entered the correct phone number.
+                </li>
+
+                <li>
+                    Ensure your phone can receive M-Pesa payment prompts.
+                </li>
+
+                <li>
+                    Check your M-Pesa messages and transaction history.
+                </li>
+
+                <li>
+                    If money was deducted, do not pay again until the
+                    transaction has been verified.
+                </li>
+
+                <li>
+                    Keep your payment reference when contacting support.
+                </li>
             </ul>
+
         </div>
 
 
         <!-- ACTION BUTTONS -->
         <div class="action-buttons">
 
-            <a
-                href="{% url 'payments:pay' payment.order.id %}"
-                class="btn btn-primary"
-            >
-                Try Payment Again
-            </a>
+            {% if payment.status == 'FAILED' or payment.status == 'CANCELLED' %}
+
+                <a
+                    href="{% url 'payments:pay' payment.order.id %}"
+                    class="btn btn-primary"
+                >
+                    Try Payment Again
+                </a>
+
+            {% endif %}
 
             <a
                 href="{% url 'orders:history' %}"

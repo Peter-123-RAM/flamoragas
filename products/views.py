@@ -4,7 +4,7 @@ import logging
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q, Count, Sum
 from django.views.decorators.http import require_POST
@@ -29,9 +29,19 @@ def get_approved_vendor(user):
     Only active, approved vendors can manage products.
     """
 
+    if not user or not user.is_authenticated:
+        raise PermissionDenied(
+            'You must be logged in to manage products.'
+        )
+
     if not user.is_active:
         raise PermissionDenied(
             'Your account is not active.'
+        )
+
+    if getattr(user, 'role', None) != 'VENDOR':
+        raise PermissionDenied(
+            'Only vendor accounts can manage products.'
         )
 
     try:
@@ -48,6 +58,109 @@ def get_approved_vendor(user):
         )
 
     return vendor
+
+
+# =========================================================
+# AI PRODUCT CREATION SERVICE
+# =========================================================
+
+def create_product_for_vendor(vendor, product_data):
+    """
+    Create a product for an approved vendor.
+
+    This function is designed to be called by the AI action
+    execution handler AFTER the vendor explicitly approves
+    the proposed product creation.
+
+    Security:
+    - Requires an actual approved Vendor instance.
+    - Vendor ownership comes from the trusted application.
+    - Vendor ownership cannot be supplied through product_data.
+    - Uses ProductForm for the same validation as the dashboard.
+    - Saves the product inside a database transaction.
+    - Does not modify existing products.
+    - Does not alter orders, payments or delivery workflows.
+
+    Returns:
+        Product: The newly created product.
+
+    Raises:
+        ValidationError: If the supplied product information is invalid.
+        PermissionDenied: If the vendor is not approved.
+    """
+
+    if not isinstance(vendor, Vendor) or not vendor.pk:
+        raise PermissionDenied(
+            'A valid vendor account is required to create a product.'
+        )
+
+    if vendor.status != Vendor.Status.APPROVED:
+        raise PermissionDenied(
+            'Only approved vendors can publish products.'
+        )
+
+    if not isinstance(product_data, dict):
+        raise ValidationError(
+            'Product information must be supplied as a valid object.'
+        )
+
+    # Only accept fields that belong to ProductForm.
+    # Vendor ownership is deliberately excluded.
+    allowed_fields = {
+        'name',
+        'category',
+        'product_type',
+        'brand',
+        'cylinder_size',
+        'description',
+        'price',
+        'stock_quantity',
+        'image',
+        'preferred_rider',
+        'is_available',
+    }
+
+    cleaned_input = {
+        key: value
+        for key, value in product_data.items()
+        if key in allowed_fields
+    }
+
+    # Do not let an absent checkbox make a newly listed
+    # product unavailable accidentally.
+    if 'is_available' not in cleaned_input:
+        cleaned_input['is_available'] = True
+
+    with transaction.atomic():
+
+        form = ProductForm(
+            data=cleaned_input,
+            vendor=vendor,
+        )
+
+        if not form.is_valid():
+
+            logger.warning(
+                'AI product creation validation failed for vendor %s: %s',
+                vendor.pk,
+                form.errors.as_json(),
+            )
+
+            raise ValidationError(
+                form.errors
+            )
+
+        # ProductForm assigns the trusted vendor and performs
+        # model validation before saving.
+        product = form.save()
+
+        logger.info(
+            'Product %s created for vendor %s through an approved action.',
+            product.pk,
+            vendor.pk,
+        )
+
+        return product
 
 
 # =========================================================
@@ -242,24 +355,45 @@ def product_create(request):
 
         if form.is_valid():
 
-            product = form.save(commit=False)
+            try:
+                with transaction.atomic():
 
-            # Always associate the product with the logged-in vendor.
-            product.vendor = vendor
+                    product = form.save()
 
-            product.save()
+                messages.success(
+                    request,
+                    'Product added successfully!'
+                )
 
-            messages.success(
-                request,
-                'Product added successfully!'
-            )
+                return redirect(
+                    'products:detail',
+                    pk=product.pk,
+                )
 
-            return redirect(
-                'products:detail',
-                pk=product.pk,
-            )
+            except ValidationError as exc:
+
+                form.add_error(None, exc)
+
+                logger.warning(
+                    'Product creation failed for vendor %s: %s',
+                    vendor.pk,
+                    exc,
+                )
+
+            except Exception:
+
+                logger.exception(
+                    'Unexpected product creation error for vendor %s.',
+                    vendor.pk,
+                )
+
+                messages.error(
+                    request,
+                    'An unexpected error occurred while adding the product.'
+                )
 
     else:
+
         form = ProductForm(
             vendor=vendor,
         )
@@ -314,26 +448,46 @@ def product_edit(request, pk):
 
             if form.is_valid():
 
-                updated_product = form.save(commit=False)
+                try:
 
-                updated_product.vendor = vendor
+                    updated_product = form.save(commit=False)
 
-                # Stock must only be changed through the stock endpoint.
-                updated_product.stock_quantity = product.stock_quantity
+                    updated_product.vendor = vendor
 
-                updated_product.save()
+                    # Stock must only be changed through
+                    # the dedicated stock endpoint.
+                    updated_product.stock_quantity = (
+                        product.stock_quantity
+                    )
 
-                messages.success(
-                    request,
-                    'Product updated successfully!'
-                )
+                    updated_product.full_clean()
 
-                return redirect(
-                    'products:detail',
-                    pk=updated_product.pk,
-                )
+                    updated_product.save()
+
+                    form.save_m2m()
+
+                    messages.success(
+                        request,
+                        'Product updated successfully!'
+                    )
+
+                    return redirect(
+                        'products:detail',
+                        pk=updated_product.pk,
+                    )
+
+                except ValidationError as exc:
+
+                    form.add_error(None, exc)
+
+                    logger.warning(
+                        'Product update validation failed for product %s: %s',
+                        product.pk,
+                        exc,
+                    )
 
         else:
+
             form = ProductForm(
                 instance=product,
                 vendor=vendor,
@@ -379,6 +533,7 @@ def update_product_stock(request, pk):
     ).strip()
 
     try:
+
         new_stock = int(stock_value)
 
         if new_stock < 0:

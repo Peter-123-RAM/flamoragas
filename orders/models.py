@@ -7,10 +7,10 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Sum
+from django.utils import timezone
 
 from vendors.models import Vendor
 from products.models import Product
-
 
 class Order(models.Model):
 
@@ -46,13 +46,36 @@ class Order(models.Model):
         RIDER = 'RIDER', 'Rider Delivery'
 
     # --------------------------------------------------
-    # ORDER IDENTIFICATION
+    # INTERNAL ORDER IDENTIFICATION
     # --------------------------------------------------
 
+    # Preserve the existing UUID field.
+    # Other applications may depend on this field.
     order_number = models.UUIDField(
         default=uuid.uuid4,
         unique=True,
         editable=False
+    )
+
+    # --------------------------------------------------
+    # CUSTOMER-FACING ORDER REFERENCE
+    # --------------------------------------------------
+
+    # Example: FLM-20261222-A1B2C3D4
+    #
+    # Nullable temporarily to allow existing database
+    # records to be populated through a data migration.
+    #
+    # New orders automatically receive a reference
+    # when saved.
+
+    public_reference = models.CharField(
+        max_length=32,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False,
+        db_index=False
     )
 
     # --------------------------------------------------
@@ -241,12 +264,77 @@ class Order(models.Model):
         ]
 
     # --------------------------------------------------
+    # GENERATE PUBLIC ORDER REFERENCE
+    # --------------------------------------------------
+
+    @staticmethod
+    def generate_public_reference():
+        """
+        Generate a customer-friendly order reference.
+
+        Format:
+            FLM-YYYYMMDD-XXXXXXXX
+
+        The UUID suffix makes accidental collisions
+        extremely unlikely. The database unique constraint
+        protects reference uniqueness.
+        """
+
+        date_part = timezone.localdate().strftime('%Y%m%d')
+        unique_part = uuid.uuid4().hex[:8].upper()
+
+        return f'FLM-{date_part}-{unique_part}'
+
+    # --------------------------------------------------
+    # SAVE ORDER
+    # --------------------------------------------------
+
+    def save(self, *args, **kwargs):
+        """
+        Automatically generate a public reference for
+        new orders and legacy orders that do not yet
+        have one.
+
+        Existing UUID order_number values remain unchanged.
+        """
+
+        if not self.public_reference:
+            self.public_reference = self.generate_public_reference()
+
+            update_fields = kwargs.get('update_fields')
+
+            if update_fields is not None:
+                kwargs['update_fields'] = (
+                    set(update_fields) | {'public_reference'}
+                )
+
+        super().save(*args, **kwargs)
+
+    # --------------------------------------------------
     # STRING REPRESENTATION
     # --------------------------------------------------
 
     def __str__(self):
+        return (
+            f"Order {self.public_reference}"
+            if self.public_reference
+            else f"Order {self.order_number}"
+        )
 
-        return f"Order {self.order_number}"
+    # --------------------------------------------------
+    # DISPLAY REFERENCE
+    # --------------------------------------------------
+
+    @property
+    def display_order_number(self):
+        """
+        Return the customer-facing reference.
+
+        Falls back to the UUID for old records that have
+        not yet been populated by the data migration.
+        """
+
+        return self.public_reference or str(self.order_number)
 
     # --------------------------------------------------
     # CALCULATE ORDER TOTAL
@@ -450,7 +538,6 @@ class Order(models.Model):
         self.refresh_from_db()
 
         return self
-
 
 # ==================================================
 # ORDER ITEMS

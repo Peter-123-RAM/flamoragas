@@ -1,0 +1,718 @@
+
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}GASLINK AI Assistant{% endblock %}
+
+{% block content %}
+
+<div
+    class="ai-app"
+    id="gaslinkAIChat"
+    data-agent-type="{{ agent_type|default:'' }}"
+    data-send-url="{% url 'ai_assistant:send_message' %}"
+    data-history-url="{% url 'ai_assistant:history' %}"
+    data-chat-url="{% url 'ai_assistant:chat' %}"
+>
+
+    <!-- ========================================= -->
+    <!-- SIDEBAR -->
+    <!-- ========================================= -->
+
+    <aside class="ai-sidebar" id="aiSidebar">
+
+        <div class="sidebar-header">
+
+            <a href="/" class="ai-brand">
+
+                <div class="brand-icon">
+                    <i class="fa-solid fa-fire-flame-curved"></i>
+                </div>
+
+                <div class="brand-text">
+                    <strong>FLAMORA</strong>
+                    <span>AI ASSISTANT</span>
+                </div>
+
+            </a>
+
+            <button
+                class="sidebar-close"
+                id="closeSidebar"
+                type="button"
+                aria-label="Close sidebar"
+            >
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+        </div>
+
+
+        <!-- New conversation -->
+
+        <div class="sidebar-actions">
+
+            <button
+                type="button"
+                class="new-chat-button"
+                id="newChatButton"
+            >
+                <i class="fa-solid fa-plus"></i>
+                <span>New conversation</span>
+            </button>
+
+        </div>
+
+
+        <!-- Conversation list -->
+
+        <div class="conversation-section">
+
+            <div class="section-heading">
+
+                <span>YOUR CONVERSATIONS</span>
+
+                <button
+                    type="button"
+                    id="refreshConversations"
+                    title="Refresh conversations"
+                >
+                    <i class="fa-solid fa-rotate"></i>
+                </button>
+
+            </div>
+
+
+            <div
+                class="conversation-list"
+                id="conversationList"
+            >
+
+                {% for conversation in conversations %}
+
+                    <div
+                        class="conversation-item"
+                        data-conversation-id="{{ conversation.id }}"
+                    >
+
+                        <button
+                            type="button"
+                            class="conversation-open"
+                            data-conversation-id="{{ conversation.id }}"
+                        >
+
+                            <i class="fa-regular fa-message"></i>
+
+                            <span class="conversation-title">
+                                {{ conversation.title|truncatechars:35 }}
+                            </span>
+
+                        </button>
+
+
+                        <div class="conversation-menu">
+
+                            <button
+                                type="button"
+                                class="conversation-menu-button"
+                                aria-label="Conversation options"
+                            >
+                                <i class="fa-solid fa-ellipsis"></i>
+                            </button>
+
+
+                            <div class="conversation-dropdown">
+
+                                <button
+                                    type="button"
+                                    class="rename-conversation"
+                                    data-conversation-id="{{ conversation.id }}"
+                                >
+                                    <i class="fa-solid fa-pen"></i>
+                                    Rename
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="archive-conversation"
+                                    data-conversation-id="{{ conversation.id }}"
+                                >
+                                    <i class="fa-solid fa-box-archive"></i>
+                                    Archive
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                {% empty %}
+
+                    <div
+                        class="empty-conversations"
+                        id="emptyConversations"
+                    >
+
+                        <i class="fa-regular fa-comments"></i>
+
+                        <p>No conversations yet.</p>
+
+                        <span>
+                            Start a new conversation to get going.
+                        </span>
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+        </div>
+
+
+        <!-- Sidebar footer -->
+
+        <div class="sidebar-footer">
+
+            <a href="/" class="back-to-marketplace">
+
+                <i class="fa-solid fa-arrow-left"></i>
+
+                <span>Back to marketplace</span>
+
+            </a>
+
+
+            <div class="user-profile">
+
+                <div class="user-avatar">
+                    {{ request.user.username|first|upper }}
+                </div>
+
+                <div class="user-details">
+
+                    <strong>
+                        {{ request.user.get_full_name|default:request.user.username }}
+                    </strong>
+
+                    <span>
+                        {{ request.user.get_role_display|default:request.user.role }}
+                    </span>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </aside>
+
+
+    <!-- ========================================= -->
+    <!-- MAIN CHAT CONTENT -->
+    <!-- ========================================= -->
+
+    <main class="ai-main">
+
+
+        <!-- Top navigation -->
+
+        <header class="chat-header">
+
+            <div class="header-left">
+
+                <button
+                    type="button"
+                    class="mobile-menu-button"
+                    id="openSidebar"
+                    aria-label="Open sidebar"
+                >
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+
+
+                <div class="assistant-heading">
+
+                    <div class="assistant-avatar">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </div>
+
+                    <div>
+
+                        <h1>FLAMORA AI</h1>
+
+                        <span class="assistant-status">
+
+                            <span class="status-dot"></span>
+
+                            {% if agent_type == "CUSTOMER" %}
+                                Customer Assistant
+                            {% elif agent_type == "VENDOR" %}
+                                Vendor Assistant
+                            {% elif agent_type == "RIDER" %}
+                                Rider Assistant
+                            {% else %}
+                                AI Assistant
+                            {% endif %}
+
+                        </span>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="header-right">
+
+                <span class="ai-powered-label">
+                    <i class="fa-solid fa-sparkles"></i>
+                    Powered by Gemini
+                </span>
+
+            </div>
+
+        </header>
+
+
+        <!-- ===================================== -->
+        <!-- CHAT WORKSPACE -->
+        <!-- ===================================== -->
+
+        <section class="chat-workspace">
+
+
+            <!-- Welcome screen -->
+
+            <div
+                class="welcome-screen"
+                id="welcomeScreen"
+            >
+
+                <div class="welcome-icon">
+                    <i class="fa-solid fa-fire-flame-curved"></i>
+                </div>
+
+
+                <h2>
+
+                    {% if agent_type == "CUSTOMER" %}
+                        How can I help you today?
+                    {% elif agent_type == "VENDOR" %}
+                        Welcome to your business assistant.
+                    {% elif agent_type == "RIDER" %}
+                        Ready to assist with your deliveries.
+                    {% else %}
+                        Welcome to FLAMORA AI.
+                    {% endif %}
+
+                </h2>
+
+
+                <p>
+
+                    {% if agent_type == "CUSTOMER" %}
+
+                        Find LPG products, explore vendors, check your orders
+                        and get help with deliveries.
+
+                    {% elif agent_type == "VENDOR" %}
+
+                        Get assistance with your business profile, products,
+                        inventory and customer orders.
+
+                    {% elif agent_type == "RIDER" %}
+
+                        Get help with assigned deliveries, delivery details
+                        and your delivery operations.
+
+                    {% else %}
+
+                        Your intelligent assistant for the FLAMORA marketplace.
+
+                    {% endif %}
+
+                </p>
+
+
+                <!-- Suggested prompts -->
+
+                <div class="suggestion-grid">
+
+
+                    {% if agent_type == "CUSTOMER" %}
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Find available LPG refill products in Flamora."
+                        >
+
+                            <i class="fa-solid fa-gas-pump"></i>
+
+                            <span>Find gas refills</span>
+
+                            <small>Explore available LPG products</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Show me available gas vendors near me."
+                        >
+
+                            <i class="fa-solid fa-store"></i>
+
+                            <span>Find vendors</span>
+
+                            <small>Discover nearby gas suppliers</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Help me understand how to track my order."
+                        >
+
+                            <i class="fa-solid fa-truck-fast"></i>
+
+                            <span>Track my order</span>
+
+                            <small>Get delivery assistance</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Explain the different LPG cylinder sizes available."
+                        >
+
+                            <i class="fa-solid fa-fire"></i>
+
+                            <span>Cylinder information</span>
+
+                            <small>Learn about LPG products</small>
+
+                        </button>
+
+
+                    {% elif agent_type == "VENDOR" %}
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Show me my current products."
+                        >
+
+                            <i class="fa-solid fa-box"></i>
+
+                            <span>My products</span>
+
+                            <small>Review your product listings</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Help me understand my incoming orders."
+                        >
+
+                            <i class="fa-solid fa-cart-shopping"></i>
+
+                            <span>Incoming orders</span>
+
+                            <small>Review customer orders</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="How can I improve my product listings?"
+                        >
+
+                            <i class="fa-solid fa-chart-line"></i>
+
+                            <span>Improve listings</span>
+
+                            <small>Get business suggestions</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Show me information about my vendor profile."
+                        >
+
+                            <i class="fa-solid fa-store"></i>
+
+                            <span>Business profile</span>
+
+                            <small>Review your business information</small>
+
+                        </button>
+
+
+                    {% elif agent_type == "RIDER" %}
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Show me my assigned deliveries."
+                        >
+
+                            <i class="fa-solid fa-truck-fast"></i>
+
+                            <span>My deliveries</span>
+
+                            <small>Review assigned deliveries</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="Explain how to update a delivery status."
+                        >
+
+                            <i class="fa-solid fa-route"></i>
+
+                            <span>Delivery status</span>
+
+                            <small>Understand delivery updates</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="What information should I check before delivering an order?"
+                        >
+
+                            <i class="fa-solid fa-clipboard-check"></i>
+
+                            <span>Delivery checklist</span>
+
+                            <small>Prepare for deliveries</small>
+
+                        </button>
+
+
+                        <button
+                            type="button"
+                            class="suggestion-card"
+                            data-prompt="How can I get assistance with a delivery?"
+                        >
+
+                            <i class="fa-solid fa-headset"></i>
+
+                            <span>Get assistance</span>
+
+                            <small>Ask for operational help</small>
+
+                        </button>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+
+            <!-- Messages -->
+
+            <div
+                class="messages-container"
+                id="messagesContainer"
+                aria-live="polite"
+            >
+
+                <div
+                    class="messages-list"
+                    id="messagesList"
+                ></div>
+
+            </div>
+
+
+            <!-- Error / notification -->
+
+            <div
+                class="chat-notification"
+                id="chatNotification"
+                role="alert"
+                hidden
+            ></div>
+
+
+        </section>
+
+
+        <!-- ===================================== -->
+        <!-- CHAT INPUT -->
+        <!-- ===================================== -->
+
+        <footer class="chat-footer">
+
+            <div class="chat-input-wrapper">
+
+                <form
+                    id="chatForm"
+                    method="POST"
+                    action="{% url 'ai_assistant:send_message' %}"
+                >
+
+                    {% csrf_token %}
+
+                    <input
+                        type="hidden"
+                        name="conversation_id"
+                        id="conversationId"
+                        value=""
+                    >
+
+
+                    <div class="chat-input-container">
+
+                        <textarea
+                            name="message"
+                            id="chatInput"
+                            placeholder="Message FLAMORA AI..."
+                            rows="1"
+                            maxlength="4000"
+                            required
+                            autocomplete="off"
+                        ></textarea>
+
+
+                        <button
+                            type="submit"
+                            id="sendButton"
+                            class="send-button"
+                            aria-label="Send message"
+                        >
+
+                            <i class="fa-solid fa-paper-plane"></i>
+
+                        </button>
+
+                    </div>
+
+                </form>
+
+
+                <div class="input-footer">
+
+                    <span>
+                        <i class="fa-solid fa-shield-halved"></i>
+                        Your conversations are private to your account.
+                    </span>
+
+                    <span>
+                        AI responses may occasionally be inaccurate.
+                    </span>
+
+                </div>
+
+            </div>
+
+        </footer>
+
+
+    </main>
+
+</div>
+
+
+<!-- ============================================= -->
+<!-- RENAME CONVERSATION MODAL -->
+<!-- ============================================= -->
+
+<div
+    class="modal-overlay"
+    id="renameModal"
+    hidden
+>
+
+    <div class="modal-card">
+
+        <div class="modal-header">
+
+            <h3>Rename conversation</h3>
+
+            <button
+                type="button"
+                id="closeRenameModal"
+                aria-label="Close"
+            >
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+        </div>
+
+
+        <form id="renameForm">
+
+            {% csrf_token %}
+
+            <label for="conversationTitle">
+                Conversation title
+            </label>
+
+            <input
+                type="text"
+                id="conversationTitle"
+                name="title"
+                maxlength="150"
+                required
+            >
+
+            <input
+                type="hidden"
+                id="renameConversationId"
+            >
+
+
+            <div class="modal-actions">
+
+                <button
+                    type="button"
+                    class="modal-cancel"
+                    id="cancelRename"
+                >
+                    Cancel
+                </button>
+
+                <button
+                    type="submit"
+                    class="modal-save"
+                >
+                    Save changes
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+{% endblock %}

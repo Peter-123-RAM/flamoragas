@@ -1,13 +1,27 @@
 
+{% load static %}
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{% block title %}GASLINK KISII{% endblock %}</title>
+    <title>{% block title %}FLAMORA{% endblock %}</title>
 
-    <meta name="description" content="GASLINK KISII - Your trusted LPG marketplace in Kisii.">
+    <meta name="description" content="FLAMORA GAS - Your trusted LPG marketplace in Kisii.">
+
+    <!-- Font Awesome -->
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    >
+
+    <!-- GASLINK AI STYLES -->
+    <link
+        rel="stylesheet"
+        href="{% static 'css/assistant.css' %}"
+    >
 
     <style>
         :root {
@@ -250,16 +264,17 @@
 
 <body>
 
-    <!-- Global navigation -->
+    <!-- GLOBAL NAVIGATION -->
     {% include 'includes/navbar.html' %}
 
-    <!-- Authenticated layout wrapper -->
+    <!-- AUTHENTICATED APPLICATION LAYOUT -->
     {% if user.is_authenticated %}
         <div class="app-layout">
+
             {% include 'includes/sidebar.html' %}
     {% endif %}
 
-    <!-- Shared page content: works for logged-in and logged-out users -->
+    <!-- PAGE CONTENT -->
     <main class="{% if user.is_authenticated %}app-main{% else %}public-main{% endif %}">
 
         {% include 'includes/messages.html' %}
@@ -269,15 +284,24 @@
 
     </main>
 
-    <!-- Close authenticated layout -->
+    <!-- CLOSE APPLICATION LAYOUT -->
     {% if user.is_authenticated %}
         </div>
     {% endif %}
 
-    <!-- Global footer -->
+    <!-- GLOBAL FOOTER -->
     {% include 'includes/footer.html' %}
 
-    <!-- Page-specific JavaScript -->
+    <!-- GLOBAL FLOATING GASLINK AI ASSISTANT -->
+    {% include 'assistant_widget.html' %}
+
+    <!-- GASLINK AI JAVASCRIPT -->
+    <script
+        src="{% static 'js/assistant.js' %}"
+        defer
+    ></script>
+
+    <!-- PAGE-SPECIFIC JAVASCRIPT -->
     {% block extra_js %}{% endblock %}
 
 </body>

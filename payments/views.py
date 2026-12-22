@@ -1935,9 +1935,17 @@ def payment_success(request, payment_reference):
         {
             "payment": payment,
             "order": payment.order,
+
+            # Human-readable references for display.
+            "payment_display_reference": (
+                payment.display_payment_reference
+            ),
+
+            "order_display_reference": (
+                payment.order.display_order_number
+            ),
         },
     )
-
 
 # =========================================================
 # PAYMENT STATUS API
@@ -1956,7 +1964,6 @@ def payment_status_api(request, payment_reference):
     paid_at = None
 
     if payment.paid_at:
-
         paid_at = timezone.localtime(
             payment.paid_at
         ).strftime(
@@ -1979,25 +1986,20 @@ def payment_status_api(request, payment_reference):
     ]
 
     if is_successful:
-
         message = "Payment successful."
 
     elif payment.status == Payment.Status.CANCELLED:
-
         message = "Payment was cancelled."
 
     elif payment.status == Payment.Status.REVERSED:
-
         message = "Payment was reversed."
 
     elif payment.status == Payment.Status.FAILED:
-
         message = (
             "Payment failed. Please check the payment details."
         )
 
     else:
-
         message = (
             "Waiting for Safaricom payment confirmation."
         )
@@ -2007,20 +2009,36 @@ def payment_status_api(request, payment_reference):
             "success": is_successful,
             "failed": is_failed,
             "pending": is_pending,
+
             "status": payment.status,
+
+            # Customer-facing references.
+            "payment_reference": payment.display_payment_reference,
+            "order_reference": payment.order.display_order_number,
+
+            # Payment details.
+            "amount": str(payment.amount),
+            "currency": payment.currency,
+            "method": payment.method,
+
             "order_payment_status": payment.order.payment_status,
+
             "receipt": payment.mpesa_receipt_number or "",
             "paid_at": paid_at,
-            "result_description": payment.result_description or "",
+
+            "result_description": (
+                payment.result_description or ""
+            ),
+
             "message": message,
         }
     )
 
 
+
 # =========================================================
 # PAYMENT FAILED PAGE
 # =========================================================
-
 @login_required
 def payment_failed(request, payment_reference):
 
@@ -2036,6 +2054,15 @@ def payment_failed(request, payment_reference):
         {
             "payment": payment,
             "order": payment.order,
+
+            # Human-readable references for display.
+            "payment_display_reference": (
+                payment.display_payment_reference
+            ),
+
+            "order_display_reference": (
+                payment.order.display_order_number
+            ),
         },
     )
 

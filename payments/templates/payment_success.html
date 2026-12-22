@@ -1,16 +1,10 @@
 
 {% extends 'base.html' %}
 
-{% block title %}Payment Status | GASLINK KISII{% endblock %}
-
+{% block title %}Payment Status | FLAMORA GAS{% endblock %}
 
 {% block extra_css %}
 <style>
-
-    /* --------------------------------------------------
-       MAIN CONTAINER
-    -------------------------------------------------- */
-
     .success-wrapper {
         max-width: 750px;
         margin: 45px auto;
@@ -26,10 +20,7 @@
         box-shadow: 0 5px 25px rgba(0, 0, 0, 0.06);
     }
 
-
-    /* --------------------------------------------------
-       STATUS ICON
-    -------------------------------------------------- */
+    /* STATUS ICON */
 
     .status-icon {
         width: 85px;
@@ -63,23 +54,12 @@
     }
 
     @keyframes pulse {
-        0% {
-            transform: scale(1);
-        }
-
-        50% {
-            transform: scale(1.08);
-        }
-
-        100% {
-            transform: scale(1);
-        }
+        0% { transform: scale(1); }
+        50% { transform: scale(1.08); }
+        100% { transform: scale(1); }
     }
 
-
-    /* --------------------------------------------------
-       HEADINGS AND DESCRIPTION
-    -------------------------------------------------- */
+    /* HEADINGS */
 
     .success-card h1 {
         color: #172b4d;
@@ -95,10 +75,7 @@
         margin-bottom: 28px;
     }
 
-
-    /* --------------------------------------------------
-       PAYMENT DETAILS
-    -------------------------------------------------- */
+    /* PAYMENT DETAILS */
 
     .payment-details {
         background: #f8fafc;
@@ -138,15 +115,18 @@
         overflow-wrap: anywhere;
     }
 
+    .reference-value {
+        font-family: monospace;
+        letter-spacing: 0.3px;
+        font-size: 13px;
+    }
+
     .amount {
         color: #087443 !important;
         font-size: 19px;
     }
 
-
-    /* --------------------------------------------------
-       STATUS LABELS
-    -------------------------------------------------- */
+    /* STATUS LABELS */
 
     .status-label {
         display: inline-block;
@@ -176,10 +156,7 @@
         color: #6b21a8;
     }
 
-
-    /* --------------------------------------------------
-       NOTICES
-    -------------------------------------------------- */
+    /* NOTICES */
 
     .notice {
         padding: 15px;
@@ -208,16 +185,14 @@
         color: #991b1b;
     }
 
-
-    /* --------------------------------------------------
-       AUTOMATIC CHECKING INDICATOR
-    -------------------------------------------------- */
+    /* AUTOMATIC CHECKING */
 
     .checking-indicator {
         display: none;
         color: #64748b;
         font-size: 12px;
         margin-top: 12px;
+        margin-bottom: 20px;
     }
 
     .checking-indicator.visible {
@@ -237,15 +212,10 @@
     }
 
     @keyframes spin {
-        to {
-            transform: rotate(360deg);
-        }
+        to { transform: rotate(360deg); }
     }
 
-
-    /* --------------------------------------------------
-       ACTION BUTTONS
-    -------------------------------------------------- */
+    /* ACTION BUTTONS */
 
     .action-buttons {
         display: flex;
@@ -284,13 +254,7 @@
         color: #172b4d;
     }
 
-
-    /* --------------------------------------------------
-       MOBILE RESPONSIVENESS
-    -------------------------------------------------- */
-
     @media (max-width: 600px) {
-
         .success-wrapper {
             margin: 20px auto;
             padding: 12px;
@@ -306,6 +270,7 @@
 
         .detail-row {
             font-size: 12px;
+            align-items: flex-start;
         }
 
         .payment-details {
@@ -314,28 +279,28 @@
 
         .btn {
             width: 100%;
+            text-align: center;
         }
 
         .action-buttons {
             flex-direction: column;
         }
-
     }
-
 </style>
 {% endblock %}
-
 
 
 {% block content %}
 
 <div class="success-wrapper">
 
-    <div class="success-card"
-         id="payment-card"
-         data-payment-method="{{ payment.method }}"
-         data-payment-status="{{ payment.status }}"
-         data-status-url="{% url 'payments:payment_status' payment.payment_reference %}">
+    <div
+        class="success-card"
+        id="payment-card"
+        data-payment-method="{{ payment.method }}"
+        data-payment-status="{{ payment.status }}"
+        data-status-url="{% url 'payments:payment_status' payment.payment_reference %}"
+    >
 
         <!-- STATUS ICON -->
 
@@ -350,7 +315,6 @@
                 status-pending loading
             {% endif %}"
         >
-
             {% if payment.status == 'SUCCESS' %}
                 ✓
             {% elif payment.status == 'FAILED' or payment.status == 'CANCELLED' or payment.status == 'REVERSED' %}
@@ -358,7 +322,6 @@
             {% else %}
                 ⏳
             {% endif %}
-
         </div>
 
 
@@ -367,25 +330,15 @@
         <h1 id="status-heading">
 
             {% if payment.status == 'SUCCESS' %}
-
                 Payment Successful!
-
             {% elif payment.status == 'FAILED' %}
-
                 Payment Failed
-
             {% elif payment.status == 'CANCELLED' %}
-
                 Payment Cancelled
-
             {% elif payment.status == 'REVERSED' %}
-
                 Payment Reversed
-
             {% else %}
-
                 Payment Awaiting Confirmation
-
             {% endif %}
 
         </h1>
@@ -398,7 +351,7 @@
             {% if payment.status == 'SUCCESS' %}
 
                 Your payment has been confirmed successfully.
-                Thank you for choosing GASLINK KISII.
+                Thank you for choosing FLAMORA GAS.
 
             {% elif payment.status == 'FAILED' %}
 
@@ -412,7 +365,7 @@
             {% elif payment.status == 'REVERSED' %}
 
                 This payment transaction has been reversed.
-                Please contact GASLINK KISII for assistance.
+                Please contact FLAMORA GAS for assistance.
 
             {% else %}
 
@@ -424,19 +377,20 @@
         </p>
 
 
-
         <!-- PAYMENT DETAILS -->
 
         <div class="payment-details">
 
             <h2>Payment Information</h2>
 
-
             <div class="detail-row">
                 <span>Payment Reference</span>
 
-                <strong>
-                    {{ payment.payment_reference }}
+                <strong
+                    class="reference-value"
+                    id="payment-reference"
+                >
+                    {{ payment.display_payment_reference }}
                 </strong>
             </div>
 
@@ -444,8 +398,8 @@
             <div class="detail-row">
                 <span>Order Number</span>
 
-                <strong>
-                    {{ payment.order.order_number }}
+                <strong class="reference-value">
+                    {{ payment.order.display_order_number }}
                 </strong>
             </div>
 
@@ -481,8 +435,13 @@
             {% endif %}
 
 
-            <div class="detail-row" id="receipt-row"
-                 {% if not payment.mpesa_receipt_number %}style="display:none;"{% endif %}>
+            <div
+                class="detail-row"
+                id="receipt-row"
+                {% if not payment.mpesa_receipt_number %}
+                    style="display:none;"
+                {% endif %}
+            >
 
                 <span>M-Pesa Receipt</span>
 
@@ -512,9 +471,7 @@
                             pending-label
                         {% endif %}"
                     >
-
                         {{ payment.get_status_display }}
-
                     </span>
 
                 </strong>
@@ -533,8 +490,13 @@
             </div>
 
 
-            <div class="detail-row" id="paid-at-row"
-                 {% if not payment.paid_at %}style="display:none;"{% endif %}>
+            <div
+                class="detail-row"
+                id="paid-at-row"
+                {% if not payment.paid_at %}
+                    style="display:none;"
+                {% endif %}
+            >
 
                 <span>Date Paid</span>
 
@@ -549,7 +511,6 @@
             </div>
 
         </div>
-
 
 
         <!-- PAYMENT NOTICE -->
@@ -589,7 +550,7 @@
                     <strong>Payment Not Completed:</strong>
 
                     Please check your M-Pesa transaction and contact
-                    GASLINK KISII if you believe money was deducted.
+                    FLAMORA GAS if you believe money was deducted.
 
                 {% else %}
 
@@ -608,7 +569,10 @@
 
         <!-- AUTOMATIC CHECKING INDICATOR -->
 
-        <div class="checking-indicator" id="checking-indicator">
+        <div
+            class="checking-indicator"
+            id="checking-indicator"
+        >
 
             <span class="spinner"></span>
 
@@ -621,19 +585,19 @@
 
         <div class="action-buttons">
 
-            <a href="{% url 'orders:history' %}"
-               class="btn btn-primary">
-
+            <a
+                href="{% url 'orders:history' %}"
+                class="btn btn-primary"
+            >
                 View My Orders
-
             </a>
 
 
-            <a href="{% url 'payments:history' %}"
-               class="btn btn-secondary">
-
+            <a
+                href="{% url 'payments:history' %}"
+                class="btn btn-secondary"
+            >
                 Payment History
-
             </a>
 
         </div>
@@ -643,13 +607,11 @@
 </div>
 
 
-
-<!-- --------------------------------------------------
+<!-- =====================================================
      AUTOMATIC M-PESA PAYMENT STATUS CHECKING
---------------------------------------------------- -->
+====================================================== -->
 
 <script>
-
 document.addEventListener('DOMContentLoaded', function () {
 
     const paymentCard = document.getElementById('payment-card');
@@ -727,7 +689,7 @@ document.addEventListener('DOMContentLoaded', function () {
             statusHeading.textContent = 'Payment Successful!';
 
             statusDescription.textContent =
-                'Your M-Pesa payment has been confirmed successfully. Thank you for choosing GASLINK KISII.';
+                'Your M-Pesa payment has been confirmed successfully. Thank you for choosing FLAMORA GAS.';
 
             statusLabel.className = 'status-label paid-label';
             statusLabel.textContent = 'Successful';
@@ -776,19 +738,16 @@ document.addEventListener('DOMContentLoaded', function () {
             if (status === 'CANCELLED') {
 
                 statusHeading.textContent = 'Payment Cancelled';
-
                 statusLabel.textContent = 'Cancelled';
 
             } else if (status === 'REVERSED') {
 
                 statusHeading.textContent = 'Payment Reversed';
-
                 statusLabel.textContent = 'Reversed';
 
             } else {
 
                 statusHeading.textContent = 'Payment Failed';
-
                 statusLabel.textContent = 'Failed';
 
             }
@@ -803,7 +762,7 @@ document.addEventListener('DOMContentLoaded', function () {
             paymentNotice.className = 'notice failed-notice';
 
             noticeContent.textContent =
-                'Payment Not Completed: Please check your M-Pesa transaction. If money was deducted, contact GASLINK KISII with your payment reference before attempting another payment.';
+                'Payment Not Completed: Please check your M-Pesa transaction. If money was deducted, contact FLAMORA GAS with your payment reference before attempting another payment.';
 
             checkingIndicator.classList.remove('visible');
 
@@ -819,6 +778,9 @@ document.addEventListener('DOMContentLoaded', function () {
         statusIcon.textContent = '⏳';
 
         statusHeading.textContent = 'Payment Awaiting Confirmation';
+
+        statusDescription.textContent =
+            'Your payment request has been received. We are waiting for confirmation from Safaricom.';
 
         statusLabel.className = 'status-label pending-label';
         statusLabel.textContent = 'Pending Confirmation';
@@ -926,7 +888,6 @@ document.addEventListener('DOMContentLoaded', function () {
     checkPaymentStatus();
 
 });
-
 </script>
 
 {% endblock %}

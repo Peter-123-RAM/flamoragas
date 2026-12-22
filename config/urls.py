@@ -36,6 +36,7 @@ urlpatterns = [
     path('orders/', include('orders.urls')),
     path('deliveries/', include('deliveries.urls')),
     path('payments/', include('payments.urls')),
+    path('ai_assistant/', include('ai_assistant.urls')),
 ]
 
 if settings.DEBUG:

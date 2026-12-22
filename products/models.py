@@ -30,6 +30,17 @@ class ProductCategory(models.Model):
         verbose_name_plural = 'Product Categories'
         ordering = ['name']
 
+    def clean(self):
+        super().clean()
+
+        if self.name:
+            self.name = self.name.strip()
+
+            if not self.name:
+                raise ValidationError({
+                    'name': 'Category name cannot be empty.'
+                })
+
     def __str__(self):
         return self.name
 
@@ -170,24 +181,67 @@ class Product(models.Model):
     # --------------------------------------------------
 
     def clean(self):
-
         super().clean()
 
+        errors = {}
+
+        # Product name validation
+        if self.name is not None:
+            self.name = self.name.strip()
+
+            if not self.name:
+                errors['name'] = 'Product name cannot be empty.'
+
+        # Product type validation
+        valid_product_types = [
+            choice[0]
+            for choice in self.ProductType.choices
+        ]
+
+        if self.product_type not in valid_product_types:
+            errors['product_type'] = (
+                'Select a valid product type.'
+            )
+
+        # Price validation
+        if self.price is not None and self.price <= 0:
+            errors['price'] = (
+                'Product price must be greater than zero.'
+            )
+
+        # Stock validation
+        if (
+            self.stock_quantity is not None
+            and self.stock_quantity < 0
+        ):
+            errors['stock_quantity'] = (
+                'Stock quantity cannot be negative.'
+            )
+
+        # Cylinder size validation
+        if (
+            self.cylinder_size is not None
+            and self.cylinder_size <= 0
+        ):
+            errors['cylinder_size'] = (
+                'Cylinder size must be greater than zero.'
+            )
+
+        # Preferred rider validation
         if self.preferred_rider:
 
             if self.preferred_rider.role != 'RIDER':
-                raise ValidationError({
-                    'preferred_rider': (
-                        'The selected user must have a rider account.'
-                    )
-                })
+                errors['preferred_rider'] = (
+                    'The selected user must have a rider account.'
+                )
 
-            if not self.preferred_rider.is_active:
-                raise ValidationError({
-                    'preferred_rider': (
-                        'The selected rider account is inactive.'
-                    )
-                })
+            elif not self.preferred_rider.is_active:
+                errors['preferred_rider'] = (
+                    'The selected rider account is inactive.'
+                )
+
+        if errors:
+            raise ValidationError(errors)
 
     # --------------------------------------------------
     # STRING REPRESENTATION
@@ -205,21 +259,28 @@ class Product(models.Model):
         Check whether the requested quantity is available.
         """
 
+        if (
+            isinstance(quantity, bool)
+            or not isinstance(quantity, int)
+            or quantity <= 0
+        ):
+            return False
+
         return (
             self.is_available
             and self.stock_quantity >= quantity
-            and quantity > 0
         )
 
     def deduct_stock(self, quantity):
         """
         Safely deduct stock from this product.
 
-        Uses a database row lock to prevent two simultaneous
-        transactions from deducting the same available stock.
+        Uses a database row lock to prevent simultaneous
+        transactions from deducting the same stock.
 
-        This method should be called when delivery is confirmed,
-        not merely when an order is placed.
+        Call this through the existing delivery/order
+        workflow when delivery is confirmed, not merely
+        when an order is placed.
         """
 
         if (
@@ -242,6 +303,7 @@ class Product(models.Model):
                 product = Product.objects.select_for_update().get(
                     pk=self.pk
                 )
+
             except Product.DoesNotExist:
                 raise ValidationError(
                     'This product no longer exists.'
@@ -263,7 +325,7 @@ class Product(models.Model):
                 ]
             )
 
-            # Keep the current instance synchronized.
+            # Synchronize the current instance.
             self.stock_quantity = product.stock_quantity
             self.is_available = product.is_available
 
@@ -294,6 +356,7 @@ class Product(models.Model):
                 product = Product.objects.select_for_update().get(
                     pk=self.pk
                 )
+
             except Product.DoesNotExist:
                 raise ValidationError(
                     'This product no longer exists.'
@@ -309,6 +372,7 @@ class Product(models.Model):
             )
 
             self.stock_quantity = product.stock_quantity
+            self.is_available = product.is_available
 
             return product.stock_quantity
 

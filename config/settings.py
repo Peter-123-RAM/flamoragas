@@ -12,7 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
 
-
+import dj_database_url
 # =========================================================
 # BASE DIRECTORY AND ENVIRONMENT
 # =========================================================
@@ -128,6 +128,7 @@ INSTALLED_APPS = [
     'payments',
     'products',
     'vendors',
+    'ai_assistant',
 ]
 
 
@@ -187,10 +188,10 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # =========================================================
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=os.getenv("DATABASE_URL"),
+        conn_max_age=600
+    )
 }
 
 
@@ -231,12 +232,24 @@ USE_TZ = True
 # STATIC AND MEDIA FILES
 # =========================================================
 
+# ==========================================
+# STATIC FILES
+# ==========================================
+
 STATIC_URL = '/static/'
+
+STATICFILES_DIRS = [
+    BASE_DIR / 'static',
+]
 
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-MEDIA_URL = '/media/'
 
+# ==========================================
+# MEDIA FILES
+# ==========================================
+
+MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 
@@ -430,4 +443,18 @@ if not all([
 logging.getLogger(__name__).info(
     'GASLINK KISII M-Pesa environment: %s',
     MPESA_ENVIRONMENT
+)
+
+
+AI_ASSISTANT_ENABLED = env_bool('AI_ASSISTANT_ENABLED', True)
+
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '').strip()
+
+GEMINI_MODEL = os.getenv(
+    'GEMINI_MODEL',
+    'gemini-3.8-flash'
+).strip()
+
+GEMINI_TIMEOUT_SECONDS = int(
+    os.getenv('GEMINI_TIMEOUT_SECONDS', '30')
 )

@@ -1,7 +1,7 @@
 
 {% extends 'base.html' %}
 
-{% block title %}Track Delivery | GASLINK KISII{% endblock %}
+{% block title %}Track Delivery | FLAMORA GAS{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -70,7 +70,7 @@
 
     <div class="tracking-header">
         <h1>Track Your Delivery</h1>
-        <p>Follow your GASLINK KISII order from pickup to delivery.</p>
+        <p>Follow your FLAMORA GAS order from pickup to delivery.</p>
     </div>
 
     <div class="tracking-card">
@@ -187,7 +187,7 @@
     {% if delivery.status == 'FAILED' %}
     <div class="failure-message">
         <strong>Delivery unsuccessful.</strong><br>
-        {{ delivery.failure_reason|default:"Please contact GASLINK KISII support for assistance." }}
+        {{ delivery.failure_reason|default:"Please contact FLAMORA GAS support for assistance." }}
     </div>
     {% elif delivery.status == 'CANCELLED' %}
     <div class="failure-message">
