@@ -40,28 +40,24 @@ def env_list(name, default=''):
     ]
 
 
-# =========================================================
+# ================================
 # SECURITY
-# =========================================================
-
+# ================================
 SECRET_KEY = os.getenv(
-    'DJANGO_SECRET_KEY',
-    'development-only-change-this-secret-key'
+    "SECRET_KEY",
+    "django-insecure-dev-key"
 )
 
-DEBUG = env_bool('DJANGO_DEBUG', True)
+# False on Vercel / production
+DEBUG = os.getenv("VERCEL") is None
 
-if not DEBUG and SECRET_KEY == 'development-only-change-this-secret-key':
-    raise ImproperlyConfigured(
-        'Set DJANGO_SECRET_KEY before running in production.'
-    )
-
-
-# Allowed hostnames (without https:// or paths).
-ALLOWED_HOSTS = env_list(
-    'DJANGO_ALLOWED_HOSTS',
-    'localhost,127.0.0.1'
-)
+ALLOWED_HOSTS = [
+    ".vercel.app",
+    "localhost",
+    "127.0.0.1",
+    "freddy-porkiest-rumblingly.ngrok-free.dev", 
+    ".ngrok-free.dev",
+]
 
 
 # =========================================================
@@ -137,13 +133,22 @@ INSTALLED_APPS = [
 # =========================================================
 
 MIDDLEWARE = [
-    'django.middleware.security.SecurityMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "django.middleware.security.SecurityMiddleware",
+
+    # Serve collected static files in production
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+
+    "django.contrib.sessions.middleware.SessionMiddleware",
+
+    "django.middleware.common.CommonMiddleware",
+
+    "django.middleware.csrf.CsrfViewMiddleware",
+
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+
+    "django.contrib.messages.middleware.MessageMiddleware",
+
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 
@@ -245,12 +250,68 @@ STATICFILES_DIRS = [
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
-# ==========================================
-# MEDIA FILES
-# ==========================================
 
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+# =========================================================
+# CLOUDINARY MEDIA STORAGE
+# =========================================================
+#
+# Cloudinary is used for user-uploaded files.
+#
+# This includes:
+#
+#   - Profile pictures
+#   - Images
+#   - PDFs
+#   - Word documents
+#   - Excel documents
+#   - Other supported uploaded files
+#
+# Credentials are supplied through:
+#
+#     CLOUDINARY_URL
+#
+# The API secret must NEVER be hardcoded here.
+# =========================================================
+
+CLOUDINARY_URL = os.getenv("CLOUDINARY_URL")
+
+if not CLOUDINARY_URL:
+    raise RuntimeError(
+        "CLOUDINARY_URL environment variable is not configured."
+    )
+
+
+STORAGES = {
+    "default": {
+        "BACKEND": (
+            "cloudinary_storage.storage."
+            "MediaCloudinaryStorage"
+        ),
+    },
+
+    "staticfiles": {
+        "BACKEND": (
+            "whitenoise.storage."
+            "CompressedManifestStaticFilesStorage"
+        ),
+    },
+}
+
+
+
+
+# =========================================================
+# FILE UPLOAD SETTINGS
+# =========================================================
+
+# Maximum request body size.
+# Adjust depending on the type of payment proofs allowed.
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+
+
 
 
 # =========================================================
@@ -458,3 +519,120 @@ GEMINI_MODEL = os.getenv(
 GEMINI_TIMEOUT_SECONDS = int(
     os.getenv('GEMINI_TIMEOUT_SECONDS', '30')
 )
+
+
+
+# =========================================================
+# SECURITY SETTINGS
+# =========================================================
+
+# Development defaults.
+#
+# These should be enabled/strengthened in production.
+
+SECURE_BROWSER_XSS_FILTER = True
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+X_FRAME_OPTIONS = "DENY"
+
+# ================================
+# SECURITY HEADERS (PRODUCTION)
+# ================================
+if not DEBUG:
+
+    SECURE_BROWSER_XSS_FILTER = True
+
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+
+    X_FRAME_OPTIONS = 'DENY'
+
+    SECURE_PROXY_SSL_HEADER = (
+        'HTTP_X_FORWARDED_PROTO',
+        'https'
+    )
+
+    SESSION_COOKIE_SECURE = True
+
+    CSRF_COOKIE_SECURE = True
+
+
+# =========================================================
+# SESSION SETTINGS
+# =========================================================
+
+SESSION_COOKIE_HTTPONLY = True
+
+SESSION_COOKIE_SAMESITE = "Lax"
+
+CSRF_COOKIE_SAMESITE = "Lax"
+
+
+# =========================================================
+# CSRF
+# =========================================================
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "DJANGO_CSRF_TRUSTED_ORIGINS",
+        "",
+    ).split(",")
+    if origin.strip()
+]
+
+
+# =========================================================
+# LOGGING
+# =========================================================
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+
+    "formatters": {
+        "verbose": {
+            "format": (
+                "{levelname} {asctime} "
+                "{module} {process:d} {thread:d} "
+                "{message}"
+            ),
+            "style": "{",
+        },
+
+        "simple": {
+            "format": (
+                "{levelname} {message}"
+            ),
+            "style": "{",
+        },
+    },
+
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+        },
+    },
+
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+
+        "payments": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}
+
+
+
+# ── Auto logout after 5 minutes of inactivity ──
+SESSION_COOKIE_AGE = 300              # 5 minutes in seconds
+SESSION_SAVE_EVERY_REQUEST = True     # reset timer on every request
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True  # also logout when browser closes
